@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.11.0 (2026-12-18)
+- **An x to clear a search.** Browse's search box now has a small x at its right end while there's text in it. Click
+  it to empty the box and clear the results and the picked item's listings, back to how Browse looks before a search.
+  The category and qualities you picked stay as they were.
+  - The Database's search box and Charts' item box have the same x. On the Database it brings back your priced items;
+    on Charts it clears the chart so you can type another name.
+  - The x brightens when you rest the mouse on it, and looks the same with square or rounded edges.
+  - `/goblin selftest` checks it.
+
 ## 2.10.0 (2026-12-18)
 - **Browse: subcategories.** Categories with a + open into their subcategories: Weapons > One-Handed Swords, Armor >
   Cloth, Trade goods > Herbs and so on. Loot Goblin uses the game's own list when it has one.

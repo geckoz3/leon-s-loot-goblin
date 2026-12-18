@@ -632,6 +632,49 @@ function NS.makeKit()
     t:SetText(string.upper(s))
     return t
   end
+  -- (2.11.0) an x at the right end of a search box (holder: its dressed frame; e: the edit box inside it, which must
+  -- leave 28 on the right). It shows only while there's text; a click empties the box, lets go of the cursor and
+  -- calls onClear. It's only text, no fill, so it looks the same with square or rounded edges. Call it after the box's
+  -- own OnTextChanged is set: it runs that first, then shows or hides the x.
+  function K.clear(holder, e, onClear)
+    local x = CreateFrame("Button", nil, holder)
+    x:SetSize(22, 22)
+    x:SetPoint("RIGHT", holder, "RIGHT", -4, 0)
+    x:SetFrameLevel((e:GetFrameLevel() or 1) + 2)
+    x.t = K.text(x, 13, C.mute, BOLD)
+    x.t:SetPoint("CENTER", 0, 1)
+    x.t:SetText("x")
+    x.box = e
+    function x:Sync() self:SetShown((self.box:GetText() or "") ~= "") end
+    local own = e:GetScript("OnTextChanged")
+    e:SetScript("OnTextChanged", function(self, user)
+      x.fired = true
+      if own then own(self, user) end
+      x:Sync()
+    end)
+    x:SetScript("OnClick", function(self)
+      self.fired = false
+      e:SetText("")
+      -- the game runs OnTextChanged on SetText; if it didn't, run it here so the page catches up
+      if not self.fired then e:GetScript("OnTextChanged")(e, false) end
+      e:ClearFocus()
+      if onClear then onClear() end
+      self:Sync()
+    end)
+    x:SetScript("OnEnter", function(self)
+      self.t:SetTextColor(C.text[1], C.text[2], C.text[3])
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine("Clear the search")
+      GameTooltip:Show()
+    end)
+    x:SetScript("OnLeave", function(self)
+      self.t:SetTextColor(C.mute[1], C.mute[2], C.mute[3])
+      if GameTooltip then GameTooltip:Hide() end
+    end)
+    x:Sync()
+    return x
+  end
   -- a button: raised slate, or (primary, or on) the accent with ink-coloured text
   function K.button(parent, txt, w, h, primary)
     local b = CreateFrame("Button", nil, parent)

@@ -693,6 +693,15 @@ function BR.deal()
   end
   return BR.cur
 end
+-- (2.11.0) the search box's x: back to before any search. The category and the qualities picked stay; results still
+-- on their way are dropped (they come back with nothing waiting for them).
+function BR.clear()
+  BR.text, BR.results, BR.listings, BR.shown = nil, {}, {}, {}
+  BR.pick, BR.sel, BR.sels, BR.cur = nil, nil, {}, nil
+  BR.waiting, BR.more, BR.full, BR.want, BR.suffix, BR.pages = false, nil, false, nil, nil, 1
+  if NS.buy.state then NS.buy.reset() end
+  BR.refresh()
+end
 NS.on("LG_BOUGHT", function() if BR.pick then BR.select(BR.pick) end end)
 NS.on("AUCTION_HOUSE_CLOSED", function() BR.results, BR.listings, BR.pick, BR.sel, BR.waiting, BR.cur = {}, {}, nil, nil, false, nil end)
 
@@ -707,13 +716,15 @@ UI.addPage("browse", "Browse", function(pf, K)
   holder:SetSize(W - 260, 26); holder:SetPoint("TOPLEFT", 10, -9)
   K.dress(holder, C.deep, 1, C.edge, 8)
   local e = CreateFrame("EditBox", nil, holder)
-  e:SetPoint("TOPLEFT", 10, -2); e:SetPoint("BOTTOMRIGHT", -10, 2)
+  e:SetPoint("TOPLEFT", 10, -2); e:SetPoint("BOTTOMRIGHT", -28, 2)
   e:SetFont(K.FONT, 13, ""); e:SetAutoFocus(false)
   e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); local ok, why = BR.search(self:GetText()); if not ok then NS.say(why) end end)
   BR.box = e
   BR.hint = K.text(holder, 12, C.mute); BR.hint:SetPoint("LEFT", 10, 0); BR.hint:SetText("Search the auction house...")
   e:SetScript("OnTextChanged", function(self) BR.hint:SetShown((self:GetText() or "") == "") end)
+  -- (2.11.0) the x: empties the box and the results
+  BR.clearBtn = K.clear(holder, e, function() BR.clear() end)
   local go = K.button(top, "Search", 110, 28, true)
   go:SetPoint("LEFT", holder, "RIGHT", 8, 0)
   go:SetScript("OnClick", function() local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end end)

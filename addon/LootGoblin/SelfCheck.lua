@@ -136,6 +136,28 @@ add("rightclick", "Right-click a bag item to sell it", function()
   if not h or #h == 0 then return "fail", "the game has no UseContainerItem to hook" end
   return "pass", "listening through " .. table.concat(h, " and ")
 end)
+add("clearx", "The x that clears a search box", function()
+  need(NS.db and NS.db.clearBtn, "no clear button in this build, or the window isn't built")
+  local miss = {}
+  if not (NS.browse and NS.browse.clearBtn) then table.insert(miss, "Browse") end
+  if not (NS.charts and NS.charts.clearBtn) then table.insert(miss, "Charts") end
+  -- try it on the Database box (it needs no auction house), then put the text back
+  local x, box = NS.db.clearBtn, NS.db.box
+  local was = box:GetText() or ""
+  x.fired = false
+  box:SetText("goblin selftest")
+  local fires = x.fired
+  if not fires then x:Sync() end -- typing always runs it; only SetText may not
+  local shown = x:IsShown()
+  x:GetScript("OnClick")(x)
+  local emptied, hidden = (box:GetText() or "") == "", not x:IsShown()
+  box:SetText(was); x:Sync()
+  if #miss > 0 then return "fail", "no x on " .. table.concat(miss, " and ") end
+  if not (shown and emptied and hidden) then
+    return "fail", string.format("shown with text: %s, emptied: %s, hidden after: %s", tostring(shown), tostring(emptied), tostring(hidden))
+  end
+  return "pass", "Browse, Database and Charts; the game " .. (fires and "updates the page itself when the box is emptied" or "doesn't update on SetText, so the x does it")
+end)
 add("browse", "Browse: categories, qualities, suffix names", function()
   need(NS.browse and NS.browse.buildTree, "no subcategories in this build")
   need(NS.ahOpen, "open the auction house, then run the self-check again")

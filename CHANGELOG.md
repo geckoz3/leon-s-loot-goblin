@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.0 (2026-12-18)
+- **Rules for an item** on the Sell page, under Post. Type a price, then:
+  - **Fixed price:** always post this item at that price each, whatever the market does.
+  - **Never under:** post as usual, but never under that price (it raises your floor for this item).
+  Both remember the duration, and the duration buttons change the rule's while it has one. **Forget** goes back to
+  your Settings. Items with a rule have a * after their price in the list, and `/goblin rules` lists them. Rules are
+  kept per auction house.
+
 ## 1.4.0 (2026-12-18)
 - **Buy from Deals:** pick a deal and the bar under the list shows it. **Buy** checks the price now: for stackable
   goods the exact total for that many, for gear the cheapest auction still up. The button turns into **Confirm** with

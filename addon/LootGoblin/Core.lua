@@ -181,10 +181,10 @@ NS.DEFAULTS = {
   theme = "undermine",
   edges = "round",   -- "round" or "square": the whole window's corners (Settings > Look)
   tip = {ilvl = true, value = true, low = true, listed = true, trend = true, vendor = true, disenchant = true, sales = true},
-  dealPct = 70,      -- a listing is a deal at or under this percent of its Sell at
+  dealPct = 70,      -- a listing is a deal at or under this percent of its Goblin worth (Snatch at)
   dealMin = 5000,    -- and when it makes at least this much (copper) after the auction house's cut
   undercut = "copper", -- "copper" (1 copper under), "silver" (1 silver under), "pct1", "pct5" or "match"
-  floorPct = 80,     -- never post under this percent of Sell at (or under what a vendor pays)
+  floorPct = 80,     -- never post under this percent of Goblin worth (or under what a vendor pays)
   duration = 2,      -- 1 = 12 h, 2 = 24 h, 3 = 48 h
   roundSilver = false, -- prices in whole silver (Forever's auction house takes copper)
   withAH = true,     -- the window opens beside the auction house
@@ -320,7 +320,7 @@ function NS.slash(msg)
     local id = NS.idOf(rest) or tonumber(rest)
     if not id then NS.say("shift-click an item after /goblin price"); return end
     local i = NS.P.info(id)
-    NS.say(string.format("%s: buy at %s, sell at %s, lowest %s (%s), %d listed", select(2, NS.item(id)) or NS.item(id),
+    NS.say(string.format("%s: snatch at %s, Goblin worth %s, lowest %s (%s), %d listed", select(2, NS.item(id)) or NS.item(id),
       NS.money(i.buy), NS.money(i.sell), NS.money(i.lo), NS.ago(i.seen), i.q or 0))
   elseif cmd == "selftest" then if NS.selfCheck and NS.selfCheck.run then NS.selfCheck.run() end
   elseif cmd == "reset" then

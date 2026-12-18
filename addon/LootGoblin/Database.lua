@@ -3,7 +3,7 @@
 --    before any scan (Auctioneer's Informant), and the disenchant table (Enchantrix): what an item turns into.
 --  * The Database page: search every item, built-in or scanned; pick one for its prices, a 30-day price history, what
 --    it disenchants into and what that's worth, and your sales.
--- Disenchant value: for each possible result, its chance x the average count x the result's Sell at, added up.
+-- Disenchant value: for each possible result, its chance x the average count x the result's Goblin worth, added up.
 local _, NS = ...
 NS = NS or {}
 local DB = {cache = {}}
@@ -84,7 +84,7 @@ function DB.deRule(id)
   return nil
 end
 -- what disenchanting the item is worth: the expected value (copper, nil when no result has a price yet), each result
--- {mat, chance, average count, its Sell at}, and whether some result had no price
+-- {mat, chance, average count, its Goblin worth}, and whether some result had no price
 function DB.deValue(id)
   local r = DB.deRule(id)
   if not r then return nil end
@@ -126,9 +126,9 @@ UI.addPage("database", "Database", function(pf, K)
   -- (2.14.0) iLvl: gear only (blank for reagents and the rest); click a column title to sort by it
   DB.list = K.list(pf, LW, H - 54, {
     {"", 26, function(k) return k end, icon = true},
-    {"Item", LW - 236, function(k) return UI.nameOf(k) end, sort = "name"},
+    {"Item", LW - 250, function(k) return UI.nameOf(k) end, sort = "name"},
     {"iLvl", 40, function(k) local l = NS.ilvl(k); return l and tostring(l) or "" end, right = true, sort = "ilvl"},
-    {"Sell at", 76, function(k) return NS.money((NS.P.value(k))) end, right = true, sort = "sell"},
+    {"Goblin worth", 90, function(k) return NS.money((NS.P.value(k))) end, right = true, sort = "sell"},
     {"Lowest", 76, function(k) local it = NS.P.item(k); return NS.money(it and it.lo) end, right = true, sort = "low"},
   }, 22, function(k) DB.select(k) end, function(k) DB.sortBy(k) end)
   DB.list:SetPoint("TOPLEFT", 0, -54)
@@ -140,7 +140,7 @@ UI.addPage("database", "Database", function(pf, K)
   DB.name = K.text(P, 13, C.text, K.BOLD); DB.name:SetPoint("TOPLEFT", 60, -16); DB.name:SetWidth(PW - 74)
   DB.sub = K.text(P, 11, C.mute); DB.sub:SetPoint("TOPLEFT", 60, -34); DB.sub:SetWidth(PW - 74)
   DB.lines = {}
-  local L = {{"value", "Buy at / Sell at"}, {"low", "Lowest now"}, {"listed", "Listed"}, {"trend", "Trend"}, {"vendor", "Vendor"}, {"sales", "Your sales"}}
+  local L = {{"value", "Snatch at / Goblin worth"}, {"low", "Lowest now"}, {"listed", "Listed"}, {"trend", "Trend"}, {"vendor", "Vendor"}, {"sales", "Your sales"}}
   for i, x in ipairs(L) do
     local l = K.text(P, 12, C.mute); l:SetPoint("TOPLEFT", 14, -62 - (i - 1) * 18); l:SetText(x[2])
     local v = K.text(P, 12, C.text); v:SetPoint("TOPRIGHT", -14, -62 - (i - 1) * 18); v:SetJustifyH("RIGHT"); v:SetWidth(PW - 130)
@@ -185,7 +185,7 @@ function DB.refresh()
 end
 NS.on("LG_PRICES", function() DB.dirty = true end)
 -- (2.14.0) sorting the list: nil keeps the search's order (most valuable first); "name", "ilvl" (highest first on the
--- first click), "sell" (Sell at) or "low" (lowest now). Items without the value (no item level, no price) go last.
+-- first click), "sell" (Goblin worth) or "low" (lowest now). Items without the value (no item level, no price) go last.
 function DB.sortBy(k)
   if DB.sortKey == k then DB.sortDesc = not DB.sortDesc else DB.sortKey, DB.sortDesc = k, k ~= "name" end
   DB.dirty = true

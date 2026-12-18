@@ -204,7 +204,7 @@ add("scanrows", "Full scan quantities for stackable goods", function()
   if r.fixed then detail = detail .. string.format("; last check corrected %d items", r.fixed) end
   return (ones == #s) and "warn" or "pass", detail
 end)
--- (2.13.0) Sell at counts what sold between two full scans by seller, price and stack size: is the seller there?
+-- (2.13.0) Goblin worth counts what sold between two full scans by seller, price and stack size: is the seller there?
 add("sales", "Full scan sellers, for spotting what sold", function()
   need(NS.P and NS.P.sales, "no sale spotting in this build")
   local s = LootGoblinCheckDB and LootGoblinCheckDB.replicateSample

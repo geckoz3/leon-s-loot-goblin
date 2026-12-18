@@ -21,8 +21,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   one event frame (`NS.on(event, fn)`; our own messages start `LG_` and go through `NS.emit`), safe calls (`NS.V`,
   `NS.api`), money and time helpers, `/goblin`.
 - `Prices.lua` (`NS.P`): one record per item per day (`P.add` from scans, `P.saw` from a live search), the day's
-  market price (`P.market`), **Sell at** (`P.value`: sales seen between full scans, `P.sales`, else the asking
-  price) and **Buy at** (`P.buy`, the cheap-day price), both from `P.calc`, trend, movers, pruning to
+  market price (`P.market`), **Goblin worth** (`P.value`: sales seen between full scans, `P.sales`, else the asking
+  price) and **Snatch at** (`P.buy`: the deal line of Goblin worth), both from `P.calc`, trend, movers, pruning to
   90 days, chart series (`P.series` for one item, `P.index` for a price index over many; `days == 1` means the last 24
   hours by the hour, from `it.h`), and the public API `LootGoblin.API.v1` (GetPrice, GetLowest, GetInfo) for other addons, Leon's Academy first.
 - `Scan.lua` (`NS.scan`): Full scan (`C_AuctionHouse.ReplicateItems`, read in chunks over frames), Quick scan (empty

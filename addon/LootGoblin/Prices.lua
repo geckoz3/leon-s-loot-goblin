@@ -1,5 +1,5 @@
 -- Leon's Loot Goblin: the price engine. Scans (Scan.lua) hand it what was listed; it keeps one record per item per day
--- and works out two prices: Buy at and Sell at.
+-- and works out two prices: Goblin worth and Snatch at.
 --
 -- (2.0.2) A day's market price is that day's lowest normal price: the cheapest listing by other sellers, setting aside
 -- listings under half the median price (deals and mistakes). Your own auctions don't count. One scan a day: that
@@ -10,13 +10,15 @@
 --    own sales from the Ledger count too. With 3 sales or more it's their weighted median; with fewer, it's the
 --    weighted median of the days' market prices (the asking price).
 --  * Buy at: the price it drops to on a cheap day: the low quarter of the days' market prices.
+-- (2.15.0) Renamed: Sell at is Goblin worth, and Buy at is Snatch at, which is now your deal line (Settings) of
+--  Goblin worth: buy at or under it and reselling at Goblin worth leaves a good profit after the 5% cut.
 --  Days with more listings count more, days with only a quick scan count half, and with 3 days or more a day over
 --  3 times (or under a third of) the usual price is set aside. A price resting on one day or a thin market is rough;
 --  one whose newest day is over 3 days old is stale.
 local _, NS = ...
 NS = NS or {}
 local P = {SPAN = 14, KEEP = 90, DECAY = 0.8, CUT = 0.05, -- (2.3.0) 90 days kept, for the charts
-  MINSALES = 3, SALEGAP = 4 * 3600, SALEMAX = 40, BUYQ = 0.25, STALE = 3} -- (2.13.0) buy and sell prices
+  MINSALES = 3, SALEGAP = 4 * 3600, SALEMAX = 40, STALE = 3} -- (2.13.0) the two prices
 NS.P = P
 -- the plain median of a list of numbers (sorts it)
 local function median(t)
@@ -231,7 +233,7 @@ function P.sales(by, t, skip)
   return n
 end
 
--- ---------------------------------------------------------------- (2.13.0) Buy at and Sell at
+-- ---------------------------------------------------------------- (2.13.0) Snatch at and Goblin worth
 -- how much one day's record counts: 0.8 for each day back, more listings more (up to 5 times), a quick scan's half
 function P.weight(r, age)
   local n = tonumber(r[4]) or 1
@@ -267,7 +269,6 @@ function P.calc(id)
   end
   c.days = #ask
   c.ask = quantile(ask, 0.5)
-  c.buy = quantile(ask, P.BUYQ)
   -- sales: each counts by how many it was (up to 20) and 0.8 for each day back
   local sp = {}
   for d, list in pairs(it.s or {}) do
@@ -287,18 +288,23 @@ function P.calc(id)
     if not c.ask or (v <= c.ask * 3 and v >= c.ask / 3) then c.sell, c.fromSales = v, true end
   end
   c.sell = c.sell or c.ask
-  if c.buy and c.sell and c.buy > c.sell then c.buy = c.sell end
   return c
 end
--- Sell at (what it really sells for) and how many days of scans it rests on. Every caller of the old single price
--- (Deals, the Sell floor, disenchant worth, the public API) gets Sell at.
+-- Goblin worth (what it really sells for) and how many days of scans it rests on. Every caller of the old single price
+-- (Deals, the Sell floor, disenchant worth, the public API) gets Goblin worth.
 function P.value(id)
   local c = P.calc(id)
   return c.sell, c.days
 end
 P.sell = P.value
--- Buy at: the price it drops to on a cheap day
-function P.buy(id) return P.calc(id).buy end
+-- (2.15.0) Snatch at: your deal line (Settings, dealPct) of Goblin worth. Buy it at or under it, resell at Goblin worth,
+-- and the profit after the cut is good: at 80%, about 19%. Not cached: it follows the setting.
+function P.snatch(v)
+  if not v then return nil end
+  return math.floor(v * (NS.cfg().dealPct or 70) / 100)
+end
+function P.buy(id) return P.snatch(P.calc(id).sell) end
+P.worth = P.value
 -- percent change: the last 3 days' average market price against the 11 days before; nil without enough of both
 function P.trend(id)
   local it = P.item(id)
@@ -316,7 +322,7 @@ function P.trend(id)
   return math.floor(((a / an) / (b / bn) - 1) * 100 + 0.5)
 end
 -- everything the tooltip and pages show for an item
--- (2.13.0) value is Sell at (as before, the one price); buy, sell, ask, sales, fromSales; rough when it rests on one
+-- (2.13.0) value is Goblin worth (as before, the one price); buy, sell, ask, sales, fromSales; rough when it rests on one
 -- day or a thin market (under 3 listings), stale (days old) when its newest data is over STALE days old
 function P.info(id)
   local it = P.item(id) or {}
@@ -324,7 +330,7 @@ function P.info(id)
   local age = c.newest and (NS.day() - c.newest) or nil
   local rough = (c.sell ~= nil) and not c.fromSales and (c.days <= 1 or (it.n ~= nil and it.n < 3)) or false
   return {value = c.sell, days = c.days, lo = it.lo, q = it.q, n = it.n, seen = it.seen, trend = P.trend(id),
-    buy = c.buy, sell = c.sell, ask = c.ask, sales = c.sales, fromSales = c.fromSales or false, rough = rough,
+    buy = P.snatch(c.sell), sell = c.sell, ask = c.ask, sales = c.sales, fromSales = c.fromSales or false, rough = rough,
     stale = (age and age > P.STALE) and age or nil}
 end
 -- a short grey note for a price: "rough", "5 days old", or "" (both: the age)
@@ -333,7 +339,7 @@ function P.note(i)
   if i.rough then return NS.C.grey .. "  rough|r" end
   return ""
 end
--- what an item would bring at auction after the cut: Sell at less 5%
+-- what an item would bring at auction after the cut: Goblin worth less 5%
 function P.net(v) return v and math.floor(v * (1 - P.CUT)) or nil end
 -- how many items have a price now
 function P.count()
@@ -460,12 +466,12 @@ function P.index(keep, days)
 end
 
 -- ---------------------------------------------------------------- public API (other addons, read only)
--- LootGoblin.API.v1.GetPrice(caller, itemID) -> Sell at in copper (what it really sells for), or nil
+-- LootGoblin.API.v1.GetPrice(caller, itemID) -> Goblin worth in copper (what it really sells for), or nil
 -- LootGoblin.API.v1.GetLowest(caller, itemID) -> lowest price at the last scan and how many days ago, or nil
--- LootGoblin.API.v1.GetInfo(caller, itemID) -> a copy of {value (Sell at), days, lo, q, n, seen, trend, buy, sell, ask,
+-- LootGoblin.API.v1.GetInfo(caller, itemID) -> a copy of {value (Goblin worth), days, lo, q, n, seen, trend, buy, sell, ask,
 --   sales, fromSales, rough, stale}
--- (2.13.0) LootGoblin.API.v1.GetSellPrice(caller, itemID) -> Sell at, or nil (the same as GetPrice)
--- (2.13.0) LootGoblin.API.v1.GetBuyPrice(caller, itemID) -> Buy at (the price it drops to on a cheap day), or nil
+-- (2.13.0) LootGoblin.API.v1.GetSellPrice(caller, itemID) -> Goblin worth, or nil (the same as GetPrice)
+-- (2.13.0) LootGoblin.API.v1.GetBuyPrice(caller, itemID) -> Snatch at (your deal line of Goblin worth), or nil
 -- (1.2.0) an item link with a random suffix gets that variant's price, or every variant's when it has none of its own
 local function idArg(x)
   local k = NS.keyOf(x)

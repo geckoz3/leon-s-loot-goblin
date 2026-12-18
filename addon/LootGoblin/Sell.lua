@@ -79,7 +79,8 @@ function SL.suggest(id, live)
     why = doubt and "under the lowest (the Goblin value is far above the market, so it's ignored)" or "under the lowest"
     if p < floor and rule and rule.mode == "min" then p, why = floor, "your rule: never under " .. NS.money(rule.price, true)
     elseif p < floor then
-      if v then p, why = v, "lowest is under your floor: waiting at value" else p, why = floor, "at your floor" end
+      -- (2.0.2) at your floor, not up at the Goblin value: as close to the market as your floor allows
+      p, why = floor, "the lowest is under your floor: at your floor"
     end
   elseif v then p, why = v, "nobody else is selling: at value"
   elseif vendor > 0 then return nil, "no price yet: a vendor pays " .. NS.money(vendor, true), parts
@@ -332,7 +333,8 @@ function SL.show(reprice)
   local live = r.live or nil
   local price, why, parts = SL.suggest(r.key, r.live)
   r.price = price
-  SL.lines.value:SetText(NS.money(parts.value))
+  local _, days = NS.P.value(r.key)
+  SL.lines.value:SetText(NS.money(parts.value) .. ((days or 0) > 0 and (NS.C.grey .. "  " .. days .. (days == 1 and " day" or " days") .. "|r") or ""))
   local it = NS.P.item(r.key)
   local lowTxt = r.checking and "checking..." or (live and (NS.money(live) .. "  " .. NS.C.grey .. "live|r"))
     or (r.live == false and "nobody else") or (parts.low and (NS.money(parts.low) .. "  " .. NS.C.grey .. NS.ago(it and it.seen) .. "|r")) or "not seen"

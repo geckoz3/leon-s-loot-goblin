@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.2 (2026-12-18)
+- **Fixed: the Goblin value is the price items list for.** Each day's price is now that day's lowest normal price,
+  the cheapest listing by other sellers (listings under half the usual price are set aside as deals or mistakes).
+  With one day of scans, the Goblin value is exactly that day's price. Before, it averaged the cheapest 15-30% of
+  listings, so it sat above the lowest (Glowing Scorpid Blood: 14s 53c against a lowest of 12s 92c). Prices you've
+  already scanned are worked out the new way when you log in.
+- **Fixed: your own auctions no longer count** toward an item's price.
+- **Fixed: under your floor, Sell posts at your floor** ("the lowest is under your floor: at your floor"), as close
+  to the market as your floor allows. Before, it jumped up to the Goblin value, above every other seller.
+- **Sell's Goblin value line** says how many days of scans it rests on.
+
 ## 2.0.1 (2026-12-18)
 - **Fixed:** stackable goods could get a Goblin value many times too high (Stormwind Brie at 5g 6s when it sells for
   12s), so Sell held them at that price. The full scan reported some listings' whole-stack price with a quantity of

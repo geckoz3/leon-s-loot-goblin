@@ -33,7 +33,7 @@ NS.GUIDE = {
     {"Find", "Searches for the item on Browse (or in the game's Buy tab, when Loot Goblin sits beside it)."},
   }},
   {"Sell", "Post what's in your bags at the right price.", {
-    {"Posts at", "1 copper under the lowest other seller, never under your floor; waits at full value when the market is under it. A Goblin value over 3 times the market is ignored."},
+    {"Posts at", "1 copper under the lowest other seller, never under your floor (then at your floor). A Goblin value over 3 times the market is ignored."},
     {"Live check", "Picking an item looks up its listings now, so the price isn't from an old scan."},
     {"Post", "Posts it and picks the next item: click Post down the list to sell your bags."},
     {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},
@@ -55,7 +55,7 @@ NS.GUIDE = {
     {"Built-in data", "Names, levels, qualities and vendor prices of 33,000 items, known before any scan."},
   }},
   {"Tooltips", "Prices on every item tooltip.", {
-    {"Goblin value", "What the item really sells around: the middle of the last 14 days' market prices, recent days counting more."},
+    {"Goblin value", "What the item lists for: each day's lowest normal price (bargains under half the usual set aside, yours left out), the middle of the last 14 days. One day of scans: that day's price."},
     {"Random suffixes", "Gear like Bandit Cinch of the Monkey has its own price per suffix. With none yet, the tooltip shows every variant's, marked any suffix."},
     {"Lowest now", "The lowest other seller at your last scan, and how long ago."},
     {"Listed, Trend, Vendor", "How many are up, how the price moved this week, and what a vendor pays."},

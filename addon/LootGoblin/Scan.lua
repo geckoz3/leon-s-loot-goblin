@@ -132,7 +132,7 @@ function S.readReplicate()
         for _, k in ipairs(key ~= id and {key, id} or {key}) do
           local b = by[k]
           if not b then b = {list = {}, lo = nil, q = 0, n = 0, link = k == key and link or nil}; by[k] = b end
-          table.insert(b.list, {unit, count})
+          table.insert(b.list, {unit, count, mine})
           b.q, b.n = b.q + count, b.n + 1
           if rawCount == 1 or rawCount == nil or rawCount == 0 then b.ones = (b.ones or 0) + 1 end
           if not mine and (not b.lo or unit < b.lo) then b.lo = unit end

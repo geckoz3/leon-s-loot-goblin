@@ -23,7 +23,7 @@ FILES = [l.strip() for l in TOC.splitlines() if l.strip().endswith(".lua")]
 DAY = 1797000000 // 86400  # the mock's GetServerTime, in days
 
 # a Runecloth history: two days at 1g, so its Goblin value is 1g before any scan
-SAVED = """{realms = {["Forever-Alliance"] = {items = {
+SAVED = """{marketLowest = true, realms = {["Forever-Alliance"] = {items = {
   [14047] = {d = {[%d] = {10000, 9800, 500, 30, 1, 1}, [%d] = {10000, 9900, 480, 28, 1, 1}, [%d] = {7000, 6000, 400, 20, 1, 1}}},
 }}}}""" % (DAY - 1, DAY - 2, DAY - 40)
 
@@ -85,7 +85,7 @@ check("no errors in chat after login and every page", "error" not in chat(L).low
 # ---------------------------------------------------------------- 2. price maths
 check("market: an empty list has no price", lua(L, "return NS.P.market({}) == nil", ns))
 m = lua(L, "return NS.P.market({{100, 10}, {102, 10}, {105, 10}, {110, 20}, {300, 5}, {20, 5}})", ns)
-check("market: the cheapest of the normal listings (the 20c stack is a deal, not the market)", 100 <= m <= 105, m)
+check("market: the lowest normal listing (the 20c stack is a deal, not the market)", m == 100, m)
 m = lua(L, "return NS.P.market({{1000, 1}})", ns)
 check("market: one listing is its own price", m == 1000, m)
 m = lua(L, "return NS.P.market({{1000, 5}, {1010, 5}, {1020, 5}, {99999, 200}})", ns)
@@ -102,8 +102,8 @@ ok = lua(L, "return NS.scan.full()", ns)
 L.execute("__runTimers()")
 check("full scan runs once though the game's event comes twice", ok and L.eval("__replicates") == 1 and lua(L, "return NS.scan.busy", ns) is None)
 r = lua(L, "local it = NS.P.item(14047); local d = it.d[NS.day()]; return d[1], it.lo, it.q, it.n, d[6]", ns)
-check("Runecloth today: market 75s (the 30s stack set aside), lowest other 30s, 110 in 6 auctions, from a full scan",
-      r == (7500, 3000, 110, 6, 1), r)
+check("Runecloth today: market 98s, the lowest normal price by others (the 30s stack set aside, your 75s left out), lowest other 30s, 110 in 6 auctions",
+      r == (9800, 3000, 110, 6, 1), r)
 check("Goblin value still 1g after one odd day (median)", lua(L, "return (NS.P.value(14047))", ns) == 10000)
 check("Thorium priced from its first full scan", lua(L, "return (NS.P.value(12359))", ns) == 5000)
 check("the next full scan waits 15 minutes", lua(L, "local ok, why = NS.scan.canFull(); return (not ok) and why:find('15 minutes') ~= nil", ns))
@@ -131,7 +131,7 @@ check("the full scan keeps a sample of raw listings for the self-check", lua(L, 
 # ---------------------------------------------------------------- 4. quick scan
 ok = lua(L, "return NS.scan.quick()", ns)
 r = lua(L, "local it = NS.P.item(14047); local d = it.d[NS.day()]; return d[1], it.lo, NS.P.item(7910).lo", ns)
-check("quick scan pages through, keeps the full scan's market, updates the lowest, adds new items", ok and r == (7500, 9000, 70000), r)
+check("quick scan pages through, keeps the full scan's market, updates the lowest, adds new items", ok and r == (9800, 9000, 70000), r)
 
 # ---------------------------------------------------------------- 5. tooltip
 L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
@@ -171,7 +171,7 @@ check("the post is in the Ledger with its deposit", led == ("posted", 14047, 27,
 price, why = lua(L, "local p, w = NS.sell.suggest(9999, 240000); return p, w", ns)
 check("an item with no Goblin value posts 1 copper under the live lowest", price == 239999, (price, why))
 price, why = lua(L, "local p, w = NS.sell.suggest(14047, 5000); return p, w", ns)
-check("lowest under the floor (80% of 1g): waits at full value", price == 10000 and "floor" in why, (price, why))
+check("(2.0.2) lowest under the floor (80% of 1g): posts at the floor, 80s", price == 8000 and "at your floor" in why, (price, why))
 price, why = lua(L, "local p, w = NS.sell.suggest(14047, false); return p, w", ns)
 check("nobody else selling: at value", price == 10000, (price, why))
 lua(L, "NS.cfg().undercut = 'pct5'", ns)
@@ -398,6 +398,13 @@ L6, ns6 = boot('{cfg = {undercut = "pct5", roundSilver = false}}')
 check("a setting changed by hand stays", lua(L6, "return NS.cfg().undercut", ns6) == "pct5")
 lua(L6, "NS.cfg().undercut = 'silver'; NS.cfg().roundSilver = true; NS.DB()", ns6)
 check("moved only once: choosing 1 silver later sticks", lua(L6, "return NS.cfg().undercut, NS.cfg().roundSilver", ns6) == ("silver", True))
+
+# (2.0.2) one day of data: the Goblin value is that day's price; saved prices move to the lowest once; yours don't count
+L7, ns7 = boot('{realms = {["Forever-Alliance"] = {items = {[8000] = {d = {[%d] = {1453, 1292, 20, 3, 1, 1}}}}}}}' % DAY)
+check("prices saved before 2.0.2 become each day's lowest: one day, so the Goblin value is that price", lua(L7, "return (NS.P.value(8000))", ns7) == 1292)
+lua(L7, "NS.P.item(8000).d[NS.day()][1] = 1500; NS.P.cache = {}; NS.P.migrateLowest()", ns7)
+check("the move happens once", lua(L7, "return (NS.P.value(8000))", ns7) == 1500)
+check("your own auctions don't set the market unless they're all there is", lua(L7, "return NS.P.market({{900, 5, true}, {1292, 4}, {1300, 9}}), NS.P.market({{900, 5, true}})", ns7) == (1292, 900))
 
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")

@@ -9,8 +9,8 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Live check**: one item's listings right now (`S.search`), when you pick it on Sell.
 - **Listing / auction**: one auction. Its **unit price** is its buyout divided by how many it holds.
 - **Lowest** (lowest other seller): the cheapest unit price not yours, at the last scan or live check.
-- **Market price**: one day's price for an item, from that day's listings (`P.market`): set aside listings under half
-  or over three times the median, then the cheapest 15-30% of the rest.
+- **Market price**: one day's price for an item (`P.market`): the lowest listing by other sellers, setting aside
+  listings under half the median (deals and mistakes). Several scans in a day are averaged.
 - **Goblin value**: what an item really sells around: the weighted median of the last 14 days' market prices, each day
   back counting 0.8 of the day after (`P.value`). Our name for Auctioneer's market price. Never "price" alone.
 - **Trend**: the last 3 days' average market price against the 11 before, in percent.

@@ -67,10 +67,10 @@ add("saved", "Saved data for this auction house", function()
   return "pass", string.format("%s: %d items, %d deals, %d ledger lines, last full scan %s", NS.realmKey(), n, #r.deals, #r.ledger, NS.ago(r.lastFull))
 end)
 add("market", "Market price maths on a sample", function()
-  -- one stack at 20c (a deal, set aside) and one at 300c; the market is the cheapest of the rest: 100 to 105
-  local m = NS.P.market({{100, 10}, {102, 10}, {105, 10}, {110, 20}, {300, 5}, {20, 5}})
-  if m and m >= 100 and m <= 105 then return "pass", "sample gives " .. m .. "c" end
-  return "fail", "sample gave " .. tostring(m) .. "c, expected 100-105"
+  -- one stack at 20c (a deal, set aside), yours at 90c (not counted); the market is the lowest of the rest: 100
+  local m = NS.P.market({{100, 10}, {102, 10}, {105, 10}, {110, 20}, {300, 5}, {20, 5}, {90, 5, true}})
+  if m == 100 then return "pass", "sample gives 100c" end
+  return "fail", "sample gave " .. tostring(m) .. "c, expected 100"
 end)
 add("tooltip", "Prices on item tooltips", function()
   if not NS.tip.hooked then return "fail", "the tooltip hook isn't in" end

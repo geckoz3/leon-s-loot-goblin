@@ -1,0 +1,26 @@
+# Changelog
+
+## 1.0.0 (2026-12-18)
+The first version: an auction house addon for WoW: Forever in the spirit of Auctioneer, built for the modern auction
+house Forever runs, with the Soft Slate look of Leon's Academy.
+- **Full scan:** reads every auction at once, as often as the game allows (every 15 minutes), without freezing the
+  game. It keeps a price for each item for each day, for 30 days.
+- **Quick scan:** the lowest price of everything listed, any time, for the days you can't wait for a full scan.
+- **Goblin value:** what an item really sells around. Each day's market price comes from the cheapest normal listings
+  (one bargain stack or a wall of overpriced ones can't set it), and the Goblin value is the middle of the last 14
+  days, recent days counting more.
+- **Tooltips:** Goblin value, the lowest price now and how old it is, how many are listed, this week's trend, what a
+  vendor pays, and your own sales of the item. Hold Shift on a stack for its whole worth. Each line can be turned off.
+- **Deals:** after a full scan, listings at or under 70% of their Goblin value that make money after the cut, and
+  listings a vendor pays more for. **Find** searches for one in the auction house's Buy tab.
+- **Sell:** what in your bags can be posted, with the price it would post at. Picking an item checks its listings
+  live. It posts 1 silver under the lowest other seller, never under your floor (80% of Goblin value, or what a vendor
+  pays); under the floor it waits at full value. **Post** posts and picks the next item, with the deposit and what
+  you get after the cut shown first.
+- **My auctions:** your auctions, with the undercut ones first. **Cancel next undercut** takes one back per click.
+- **Ledger:** sales and buys from the auction house's mail, what came back unsold or cancelled, and what you posted,
+  with the last 7 days added up on the Overview.
+- **Overview:** this auction house at a glance, and the week's biggest price movers.
+- **Settings:** undercut, floor, deal line, duration, whole-silver prices, opening with the auction house, tooltip
+  lines and the theme (the same 20 as Leon's Academy; Undermine by default).
+- **Self-check:** `/goblin selftest`, then `/reload`, saves a report that `tools/read_selfcheck.py` prints.

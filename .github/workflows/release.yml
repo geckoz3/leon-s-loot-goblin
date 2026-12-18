@@ -1,0 +1,78 @@
+# Packages the addon and uploads it to CurseForge and GitHub Releases. Two ways to start it:
+# - Merge a pull request that changes docs/release.txt to the version in addon/LootGoblin/LootGoblin.toc (how Claude
+#   releases: its sessions can't push tags). The job checks the version, tags the merge vX.Y.Z and packages that tag.
+# - Push a tag like v1.0.1 yourself.
+# A version that already has a GitHub release is skipped; one already tagged without a release stops with an error
+# (it may already be on CurseForge: check its Files tab, then push the tag yourself to upload anyway).
+# Needs the repo secret CF_API_KEY (CurseForge > My API Tokens) and "## X-Curse-Project-ID: 123456" in the TOC, once
+# the CurseForge project exists. Until then the job stops at "Upload key" with a message saying which is missing.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: ["docs/release.txt"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # The repository uses SHA-256 commit ids, which actions/checkout can't fetch, so check out with git itself
+      # (full history and tags: the packager reads them)
+      - name: Check out
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:$TOKEN@github.com/$REPO"
+          git fetch -q --tags origin "+refs/heads/*:refs/remotes/origin/*"
+          if [ "$REF" = "refs/heads/main" ]; then git checkout -q --detach origin/main; else git checkout -q --detach "$REF"; fi
+      - name: Version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "branch" ]; then want=$(tr -d '\r\n ' < docs/release.txt); else want="${GITHUB_REF_NAME#v}"; fi
+          echo "VERSION=$want" >> "$GITHUB_ENV"
+          if gh release view "v$want" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v$want is already released: nothing to do."; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+          fi
+          if [ "$GITHUB_REF_TYPE" = "branch" ] && git rev-parse -q --verify "refs/tags/v$want" >/dev/null; then
+            echo "::error::v$want is already tagged but has no GitHub release: check CurseForge's Files tab; to upload anyway, push the tag v$want yourself."; exit 1
+          fi
+          toc=$(sed -n 's/^## Version: *//p' addon/LootGoblin/LootGoblin.toc | tr -d '\r ')
+          [ "$want" = "$toc" ] || { echo "::error::Asked to release $want but the TOC says $toc"; exit 1; }
+          grep -q "^## $toc " CHANGELOG.md || { echo "::error::CHANGELOG.md has no ## $toc section"; exit 1; }
+      - name: Upload key
+        if: env.SKIP != '1'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        run: |
+          [ -n "$CF_API_KEY" ] || { echo "::error::The CF_API_KEY secret is not set: add it under Settings > Secrets and variables > Actions"; exit 1; }
+          grep -q "^## X-Curse-Project-ID: *[0-9]" addon/LootGoblin/LootGoblin.toc || { echo "::error::No ## X-Curse-Project-ID in the TOC: create the CurseForge project and add its id"; exit 1; }
+      - name: Addon tests
+        if: env.SKIP != '1'
+        run: pip install lupa && python tests/test_addon.py
+      # this release's notes only: CurseForge gets the version's own changelog section, not the whole file
+      - name: Release notes
+        if: env.SKIP != '1'
+        run: |
+          awk -v v="## $VERSION " 'index($0, v) == 1 {on = 1; print "# Leon'"'"'s Loot Goblin " substr($0, 4); next} on && /^## / {exit} on' CHANGELOG.md > /tmp/notes.md
+          cp /tmp/notes.md CHANGELOG.md
+      - name: Tag
+        if: env.SKIP != '1' && github.ref_type == 'branch'
+        run: |
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag "v$VERSION"
+          git push -q origin "v$VERSION"
+      # The BigWigs packager's own script, run as if this were the tag's push
+      - name: Package and upload
+        if: env.SKIP != '1'
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git remote set-url origin "https://github.com/$GITHUB_REPOSITORY"
+          curl -sSfL https://raw.githubusercontent.com/BigWigsMods/packager/v2/release.sh -o /tmp/release.sh
+          GITHUB_REF="refs/tags/v$VERSION" GITHUB_REF_NAME="v$VERSION" GITHUB_REF_TYPE=tag bash /tmp/release.sh

@@ -1,0 +1,159 @@
+-- The game world for Leon's Loot Goblin's tests: a few items, an auction house (the modern C_AuctionHouse), bags and
+-- a mailbox. Loads after mock_frames.lua. Events fire straight away (__fire), like the game's own, as a call answers.
+local Obj = getmetatable(CreateFrame("Frame"))
+function Obj:CreateTexture() local t = setmetatable({kind = "Texture"}, Obj); rawset(t, "_p", self); return t end
+__texfiles = {}
+function Obj:SetTexture(f) if type(f) == "string" then __texfiles[f] = true end; rawset(self, "file", f) end
+function Obj:SetShown(v) if v then self:Show() else self:Hide() end end
+function Obj:IsEnabled() return rawget(self, "_en") ~= false end
+function Obj:SetEnabled(v) rawset(self, "_en", v and true or false) end
+function Obj:SetTextColor(r, g, b, a) rawset(self, "color", {r, g, b, a}) end
+GameTooltip.HasScript = function() return true end
+function Obj:GetItem() return "x", rawget(self, "_link") end
+STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
+function UnitName() return "Leon" end
+function GetRealmName() return "Forever" end
+function UnitFactionGroup() return "Alliance" end
+function GetTime() return 1000 end
+function IsShiftKeyDown() return __shift end
+ReloadUI = function() __reloaded = true end
+NUM_BAG_SLOTS = 4
+
+-- timers wait until the test runs them (__runTimers); the window's 1-second tick would otherwise call itself forever
+__timers = {}
+C_Timer = {After = function(sec, fn) table.insert(__timers, fn) end}
+function __runTimers(rounds)
+  for _ = 1, rounds or 40 do
+    if #__timers == 0 then return end
+    local now = __timers; __timers = {}
+    for _, fn in ipairs(now) do fn() end
+  end
+end
+
+-- events: every frame that registered it hears it
+function __fire(e, ...)
+  for _, f in ipairs(__frames) do
+    if f.events and f.events[e] and f.scripts and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end
+  end
+end
+
+Enum = {TooltipDataType = {Item = 0}, AuctionHouseSortOrder = {Price = 0}, ItemCommodityStatus = {Item = 1, Commodity = 2},
+  AuctionStatus = {Active = 0, Sold = 1}}
+
+-- ---------------------------------------------------------------- items: {name, quality, vendor price, commodity}
+__items = {
+  [2589] = {"Linen Cloth", 1, 13, true},
+  [14047] = {"Runecloth", 1, 400, true},
+  [12359] = {"Thorium Bar", 1, 600, true},
+  [7910] = {"Star Ruby", 2, 1000, true},
+  [9999] = {"Test Blade", 2, 5000, false},
+}
+local function link(id) local it = __items[id]; return it and string.format("|cff1eff00|Hitem:%d::::::::60:::::|h[%s]|h|r", id, it[1]) end
+function GetItemInfo(id)
+  id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
+  local it = __items[id]
+  if not it then return nil end
+  return it[1], link(id), it[2], 60, 1, "Trade Goods", "Cloth", 20, "", 132903, it[3]
+end
+C_Item = {
+  GetItemInfoInstant = function(x)
+    for id, it in pairs(__items) do if it[1] == x then return id end end
+    return tonumber(tostring(x):match("item:(%d+)"))
+  end,
+  GetItemIconByID = function() return 132903 end,
+  RequestLoadItemDataByID = function() end,
+}
+TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) __tipHook = fn end}
+
+-- ---------------------------------------------------------------- the auction house
+-- listings for a full scan: {itemID, count, buyout for the whole stack, owner}
+__listings = {
+  {14047, 20, 200000, "Sella"}, {14047, 20, 196000, "Brann"}, {14047, 20, 204000, "Kal"}, {14047, 10, 105000, "Mira"},
+  {14047, 20, 60000, "Cheapo"},     -- 30s each: a deal against a 1g Goblin value
+  {14047, 20, 150000, "Leon"},      -- yours: not the lowest other seller
+  {12359, 20, 100000, "Sella"}, {12359, 20, 104000, "Brann"},
+  {2589, 20, 100, "Dumper"},        -- 5c each, a vendor pays 13c: a vendor flip
+  {2589, 20, 4000, "Sella"},
+  {9999, 1, 250000, "Brann"},
+}
+__posts, __cancels, __searches, __replicates = {}, {}, {}, 0
+__browseFull = false
+__owned = {
+  {auctionID = 501, itemKey = {itemID = 14047}, quantity = 20, buyoutAmount = 9900, status = 0, timeLeftSeconds = 40000},
+  {auctionID = 502, itemKey = {itemID = 12359}, quantity = 10, buyoutAmount = 4000, status = 0, timeLeftSeconds = 7200},
+  {auctionID = 503, itemKey = {itemID = 7910}, quantity = 1, buyoutAmount = 50000, status = 1, timeLeftSeconds = 0},
+}
+C_AuctionHouse = {
+  ReplicateItems = function() __replicates = __replicates + 1; __fire("REPLICATE_ITEM_LIST_UPDATE"); __fire("REPLICATE_ITEM_LIST_UPDATE") end,
+  GetNumReplicateItems = function() return #__listings end,
+  GetReplicateItemInfo = function(i)
+    local l = __listings[i + 1]
+    if not l then return nil end
+    local it = __items[l[1]]
+    return it[1], 132903, l[2], it[2], true, 60, 0, l[3], 1, l[3], 0, false, nil, l[4], l[4], 0, l[1], true
+  end,
+  GetReplicateItemLink = function(i) local l = __listings[i + 1]; return l and link(l[1]) end,
+  SendBrowseQuery = function(q) __browseFull = false; __fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end,
+  GetBrowseResults = function()
+    local r = {{itemKey = {itemID = 14047}, minPrice = 9000, totalQuantity = 110}, {itemKey = {itemID = 12359}, minPrice = 5000, totalQuantity = 40}}
+    if __browseFull then table.insert(r, {itemKey = {itemID = 7910}, minPrice = 70000, totalQuantity = 3}) end
+    return r
+  end,
+  HasFullBrowseResults = function() return __browseFull end,
+  RequestMoreBrowseResults = function() __browseFull = true; __fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED") end,
+  IsThrottledMessageSystemReady = function() return true end,
+  MakeItemKey = function(id) return {itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0} end,
+  GetItemKeyFromItem = function(loc) local s = __bags[loc.bag][loc.slot]; return {itemID = s.itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0} end,
+  SendSearchQuery = function(key)
+    table.insert(__searches, key.itemID)
+    if __items[key.itemID] and __items[key.itemID][4] then __fire("COMMODITY_SEARCH_RESULTS_UPDATED", key.itemID)
+    else __fire("ITEM_SEARCH_RESULTS_UPDATED", key) end
+  end,
+  GetNumCommoditySearchResults = function(id) return id == 14047 and 3 or 0 end,
+  GetCommoditySearchResultInfo = function(id, i)
+    local rows = {{unitPrice = 9500, quantity = 20, numOwnerItems = 20}, {unitPrice = 9700, quantity = 40, numOwnerItems = 0}, {unitPrice = 9900, quantity = 10, numOwnerItems = 0}}
+    return rows[i]
+  end,
+  GetNumItemSearchResults = function() return 1 end,
+  GetItemSearchResultInfo = function(key, i) return {buyoutAmount = 240000, quantity = 1, containsOwnerItem = false} end,
+  IsSellItemValid = function(loc) return __bags[loc.bag] and __bags[loc.bag][loc.slot] ~= nil end,
+  GetItemCommodityStatus = function(loc) local s = __bags[loc.bag][loc.slot]; return __items[s.itemID][4] and 2 or 1 end,
+  CalculateCommodityDeposit = function(id, dur, qty) return 15 * qty * dur end,
+  CalculateItemDeposit = function(loc, dur, qty) return 500 * dur end,
+  PostCommodity = function(loc, dur, qty, unit) table.insert(__posts, {"commodity", __bags[loc.bag][loc.slot].itemID, dur, qty, unit}); __fire("AUCTION_HOUSE_AUCTION_CREATED", 900) end,
+  PostItem = function(loc, dur, qty, bid, buyout) table.insert(__posts, {"item", __bags[loc.bag][loc.slot].itemID, dur, qty, buyout}); __fire("AUCTION_HOUSE_AUCTION_CREATED", 901) end,
+  QueryOwnedAuctions = function() __fire("OWNED_AUCTIONS_UPDATED") end,
+  GetOwnedAuctions = function() return __owned end,
+  CanCancelAuction = function(id) return id ~= 503 end,
+  CancelAuction = function(id) table.insert(__cancels, id); __fire("AUCTION_CANCELED", id) end,
+}
+AuctionHouseFrame = CreateFrame("Frame", "AuctionHouseFrame")
+AuctionHouseFrameDisplayMode = {Buy = 1}
+AuctionHouseFrame.SearchBar = {SetSearchText = function(_, t) __searchText = t end, StartSearch = function() __searchStarted = true end}
+function AuctionHouseFrame:SetDisplayMode(m) __displayMode = m end
+
+-- ---------------------------------------------------------------- bags
+ItemLocation = {CreateFromBagAndSlot = function(_, bag, slot) return {bag = bag, slot = slot} end}
+__bags = {[0] = {
+  [1] = {itemID = 14047, stackCount = 20, quality = 1, hyperlink = link(14047)},
+  [2] = {itemID = 14047, stackCount = 7, quality = 1, hyperlink = link(14047)},
+  [3] = {itemID = 9999, stackCount = 1, quality = 2, hyperlink = link(9999)},
+  [4] = {itemID = 6948, stackCount = 1, quality = 1, isBound = true},  -- Hearthstone: bound, never listed
+}}
+C_Container = {
+  GetContainerNumSlots = function(bag) return __bags[bag] and 4 or 0 end,
+  GetContainerItemInfo = function(bag, slot) local s = __bags[bag] and __bags[bag][slot]; return s end,
+}
+
+-- ---------------------------------------------------------------- mail
+AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+AUCTION_REMOVED_MAIL_SUBJECT = "Auction cancelled: %s"
+__mail = {
+  {"Auction House", "Auction successful: Runecloth", 1, 29.5, {"seller", "Runecloth", "Buyerguy", 200000, 200000, 600, 10000, 0, 0, 0, 20}},
+  {"Auction House", "Auction won: Thorium Bar", 0, 29.9, {"buyer", "Thorium Bar", "Sella", 50000, 50000, 0, 0, 0, 0, 0, 10}},
+  {"Auction House", "Auction expired: Star Ruby", 0, 28.0, nil},
+  {"Gran", "Cookies", 0, 3, nil},
+}
+function GetInboxNumItems() return #__mail end
+function GetInboxHeaderInfo(i) local m = __mail[i]; return nil, nil, m[1], m[2], m[3], 0, m[4] end
+function GetInboxInvoiceInfo(i) local m = __mail[i]; if m[5] then return unpack(m[5]) end return nil end

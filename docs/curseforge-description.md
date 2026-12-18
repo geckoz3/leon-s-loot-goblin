@@ -9,8 +9,9 @@ with the same look.
   browse categories, see listings and buy, all in one window, with the game's own window a click away.
 
 - **Full scan** of the whole auction house, as often as the game allows, without freezing your game.
-- **Goblin value** on every tooltip: what an item really sells around, from your scans over the last 14 days. One
-  bargain stack or a wall of overpriced ones can't fool it.
+- **Buy at and Sell at** on every tooltip: the price an item drops to on a cheap day, and what it really sells for,
+  from the sales your scans spot and your own sales over the last 14 days. One bargain stack or a wall of overpriced
+  ones can't fool them.
 - **Deals**: bargains under value or under their disenchant worth, and items a vendor pays more for. Buy them right
   there: Buy checks the price now, Confirm buys.
 - **Database**: search 33,000 items, with a 30-day price chart and what each disenchants into.
@@ -27,7 +28,7 @@ with the same look.
 ## Getting started
 
 1. Open the auction house: the Loot Goblin window opens beside it.
-2. Click **Full scan**. After a few days of scans, the Goblin value settles.
+2. Click **Full scan**. Scan again a while later and Loot Goblin sees what sold; after a few days the prices settle.
 3. Open **Sell** and click **Post** down the list.
 
 `/goblin` opens it anywhere. `/goblin help` lists the commands.

@@ -1,7 +1,8 @@
 -- Leon's Loot Goblin: reading the auction house. WoW: Forever runs the modern auction house (C_AuctionHouse).
 --  * Full scan: C_AuctionHouse.ReplicateItems hands over every auction at once. The game allows it once every
 --    15 minutes. Every listing is read (a few thousand a frame, so the game doesn't freeze), deals are picked out
---    against the Goblin value from before this scan, then each item's day record is updated (Prices.lua).
+--    against Sell at from before this scan, then each item's day record is updated and what sold since the last full
+--    scan is counted (Prices.lua).
 --  * Quick scan: an empty browse search, page by page, gives each item's lowest price and how many are listed.
 --    No 15-minute wait, but no market price: it only fills in days a full scan hasn't.
 --  * Item search: one item's live listings, for the Sell page's price.
@@ -76,7 +77,7 @@ function S.full()
   NS.V(AH("ReplicateItems"))
   return true
 end
--- deal rules: a listing is a deal when it's at or under dealPct of the Goblin value and brings at least dealMin after
+-- deal rules: a listing is a deal when it's at or under dealPct of Sell at and brings at least dealMin after
 -- the cut, or when a vendor pays more for it than it costs (a vendor flip)
 function S.dealOf(id, unit, qty)
   local cfg = NS.cfg()
@@ -103,7 +104,7 @@ end
 -- on Forever it can be more than a vendor really pays: Glowing Scorpid Blood says 20s 80c, yet over a thousand were
 -- listed at 16s 53c by several sellers. Nobody lists that much under what a vendor pays, so when the market says
 -- otherwise the vendor price is the wrong number and the listings aren't flips. A flip is doubted when:
---  * the Goblin value from before this scan (d.v) is already under the vendor price: it has sold under it for days, or
+--  * Sell at from before this scan (d.v) is already under the vendor price: it has sold under it for days, or
 --  * at least VFLIP_N listings by other sellers are under it and they hold at least half of what others have listed.
 -- A real flip is one cheap listing, or a few, among a market that sits above what a vendor pays.
 S.VFLIP_N = 3
@@ -120,7 +121,7 @@ function S.vendorDoubt(d, b)
   end
   return n >= S.VFLIP_N and under * 2 >= total
 end
--- (2.11.1) deals saved before 2.11.1 are checked once against today's Goblin value, so a doubted vendor flip from an
+-- (2.11.1) deals saved before 2.11.1 are checked once against today's Sell at, so a doubted vendor flip from an
 -- older scan doesn't wait for the next full scan to go
 function S.recheckSaved(r)
   if r.vflip then return end
@@ -166,7 +167,7 @@ function S.readReplicate()
         for _, k in ipairs(key ~= id and {key, id} or {key}) do
           local b = by[k]
           if not b then b = {list = {}, lo = nil, q = 0, n = 0, link = k == key and link or nil}; by[k] = b end
-          table.insert(b.list, {unit, count, mine})
+          table.insert(b.list, {unit, count, mine, owner}) -- (2.13.0) the seller, to spot what sold
           b.q, b.n = b.q + count, b.n + 1
           if rawCount == 1 or rawCount == nil or rawCount == 0 then b.ones = (b.ones or 0) + 1 end
           if not mine and (not b.lo or unit < b.lo) then b.lo = unit end
@@ -236,6 +237,8 @@ function S.store(by, deals, full)
     n = n + 1
   end
   if full then
+    -- (2.13.0) what sold since the last full scan (items whose prices are still being checked are left out)
+    NS.P.sales(by, t, suspects)
     local d = NS.realm()
     if type(LootGoblinCheckDB) ~= "table" then LootGoblinCheckDB = {} end
     LootGoblinCheckDB.replicateSample = S.sample

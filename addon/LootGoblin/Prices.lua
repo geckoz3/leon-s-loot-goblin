@@ -1,15 +1,45 @@
 -- Leon's Loot Goblin: the price engine. Scans (Scan.lua) hand it what was listed; it keeps one record per item per day
--- and works out the Goblin value: the price an item really sells around, not the one cheap listing of the moment.
+-- and works out two prices: Buy at and Sell at.
 --
 -- (2.0.2) A day's market price is that day's lowest normal price: the cheapest listing by other sellers, setting aside
 -- listings under half the median price (deals and mistakes). Your own auctions don't count. One scan a day: that
 -- scan's lowest; more: their average.
--- The Goblin value is the weighted median of the last 14 days' market prices; each day back counts 0.8 times the
--- day after it. With one day of scans it's exactly that day's price.
+-- (2.13.0) Two prices, from the last 14 days, each day back counting 0.8 times the day after it:
+--  * Sell at: what the item really sells for. A full scan is compared with the one before it (4 hours apart at most):
+--    a listing by someone else that's gone, with no cheaper listing left behind it, most likely sold (P.sales). Your
+--    own sales from the Ledger count too. With 3 sales or more it's their weighted median; with fewer, it's the
+--    weighted median of the days' market prices (the asking price).
+--  * Buy at: the price it drops to on a cheap day: the low quarter of the days' market prices.
+--  Days with more listings count more, days with only a quick scan count half, and with 3 days or more a day over
+--  3 times (or under a third of) the usual price is set aside. A price resting on one day or a thin market is rough;
+--  one whose newest day is over 3 days old is stale.
 local _, NS = ...
 NS = NS or {}
-local P = {SPAN = 14, KEEP = 90, DECAY = 0.8, CUT = 0.05} -- (2.3.0) 90 days kept, for the charts
+local P = {SPAN = 14, KEEP = 90, DECAY = 0.8, CUT = 0.05, -- (2.3.0) 90 days kept, for the charts
+  MINSALES = 3, SALEGAP = 4 * 3600, SALEMAX = 40, BUYQ = 0.25, STALE = 3} -- (2.13.0) buy and sell prices
 NS.P = P
+-- the plain median of a list of numbers (sorts it)
+local function median(t)
+  if #t == 0 then return nil end
+  table.sort(t)
+  local k = math.floor((#t + 1) / 2)
+  return #t % 2 == 1 and t[k] or (t[k] + t[k + 1]) / 2
+end
+P.median = median
+-- (2.13.0) the weighted quantile q (0.5: the weighted median) of {{value, weight}, ...} (sorts it)
+local function quantile(pts, q)
+  if #pts == 0 then return nil end
+  table.sort(pts, function(a, b) return a[1] < b[1] end)
+  local sum = 0
+  for _, p in ipairs(pts) do sum = sum + p[2] end
+  local need, acc = sum * q, 0
+  for _, p in ipairs(pts) do
+    acc = acc + p[2]
+    if acc >= need then return p[1] end
+  end
+  return pts[#pts][1]
+end
+P.quantile = quantile
 
 -- ---------------------------------------------------------------- one day's market price
 -- list: {{unit price, quantity}, ...} in any order. Returns the market price (copper) or nil for an empty list.
@@ -115,6 +145,8 @@ function P.prune()
   for id, it in pairs(NS.realm().items) do
     local any = false
     for d in pairs(it.d or {}) do if d < cut then it.d[d] = nil else any = true end end
+    for d in pairs(it.s or {}) do if d < cut then it.s[d] = nil else any = true end end
+    if it.s and next(it.s) == nil then it.s = nil end
     local h, old = it.h, NS.now() - 25 * 3600
     while h and h[1] and h[1][1] < old do table.remove(h, 1) end
     if h and #h == 0 then it.h = nil end
@@ -124,32 +156,149 @@ function P.prune()
   return n
 end
 
--- ---------------------------------------------------------------- the Goblin value
--- the weighted median of the last SPAN days' market prices; returns value, how many days it rests on
-function P.value(id)
-  local c = P.cache[id]
-  if c then return c[1], c[2] end
-  local it = P.item(id)
-  if not it then return nil, 0 end
-  local today = NS.day()
-  local pts, wsum = {}, 0
-  for d, r in pairs(it.d) do
-    local age = today - d
-    if r[1] and age >= 0 and age < P.SPAN then
-      local w = P.DECAY ^ age
-      table.insert(pts, {r[1], w}); wsum = wsum + w
+-- ---------------------------------------------------------------- (2.13.0) sales
+-- one sale seen: u copper each, q of them, at time t (default now). Kept per day, SALEMAX a day at most.
+function P.sale(id, u, q, t)
+  u = tonumber(u)
+  if id == nil or not u or u <= 0 then return end
+  local it = P.item(id, true)
+  it.s = it.s or {}
+  local day = NS.day(t or NS.now())
+  local list = it.s[day]
+  if not list then list = {}; it.s[day] = list end
+  if #list >= P.SALEMAX then table.remove(list, 1) end
+  table.insert(list, {math.floor(u + 0.5), tonumber(q) or 1})
+  P.cache[id] = nil
+end
+local function sig(u, c, o) return u .. ":" .. c .. ":" .. (type(o) == "string" and o or "") end
+-- A full scan's listings by other sellers: {[key] = {[unit:count:seller] = how many}}. by is Scan.lua's
+-- {[key] = {list = {{unit, count, mine, seller}, ...}}}; skip names keys to leave out (prices still being checked).
+function P.snapshot(by, skip)
+  local out, n = {}, 0
+  for k, b in pairs(by or {}) do
+    if not (skip and skip[k]) then
+      local m
+      for _, r in ipairs(b.list or {}) do
+        if not r[3] and tonumber(r[1]) then
+          m = m or {}
+          local s = sig(r[1], tonumber(r[2]) or 1, r[4])
+          m[s] = (m[s] or 0) + 1; n = n + 1
+        end
+      end
+      if m then out[k] = m end
     end
   end
-  if #pts == 0 then P.cache[id] = {nil, 0}; return nil, 0 end
-  table.sort(pts, function(a, b) return a[1] < b[1] end)
-  local half, acc, v = wsum / 2, 0, pts[#pts][1]
-  for _, p in ipairs(pts) do
-    acc = acc + p[2]
-    if acc >= half then v = p[1]; break end
-  end
-  P.cache[id] = {v, #pts}
-  return v, #pts
+  return out, n
 end
+-- Compare a full scan with the one before it and count what sold: a listing by someone else that's gone (same seller,
+-- price and stack size), when no cheaper listing of that item stayed up (buyers take the cheapest first; a dear one
+-- that's gone more likely ran out or was taken back). Only when the scans are SALEGAP apart at most and the new one
+-- read at least half as many listings (a cut-short scan would look like a sell-out). Saves this scan for the next.
+-- Returns how many sales it counted.
+function P.sales(by, t, skip)
+  local realm = NS.realm()
+  t = t or NS.now()
+  local prev = realm.snap
+  local now, total = P.snapshot(by, skip)
+  realm.snap = {t = t, by = now, n = total}
+  if type(prev) ~= "table" or type(prev.by) ~= "table" or not prev.t then return 0 end
+  if t <= prev.t or t - prev.t > P.SALEGAP or total < (prev.n or 0) / 2 then return 0 end
+  local n = 0
+  for k, old in pairs(prev.by) do
+    if not (skip and skip[k]) then
+      local new = now[k] or {}
+      local stay
+      for s, c in pairs(old) do
+        if (new[s] or 0) > 0 then
+          local u = tonumber(s:match("^(%d+)"))
+          if u and (not stay or u < stay) then stay = u end
+        end
+      end
+      for s, c in pairs(old) do
+        local gone = c - (new[s] or 0)
+        if gone > 0 then
+          local u, q = s:match("^(%d+):(%d+)")
+          u, q = tonumber(u), tonumber(q)
+          if u and (not stay or u <= stay * 1.05) then
+            for _ = 1, math.min(gone, P.SALEMAX) do P.sale(k, u, q, t) end
+            n = n + gone
+          end
+        end
+      end
+    end
+  end
+  realm.salesAt, realm.salesSeen = t, n
+  return n
+end
+
+-- ---------------------------------------------------------------- (2.13.0) Buy at and Sell at
+-- how much one day's record counts: 0.8 for each day back, more listings more (up to 5 times), a quick scan's half
+function P.weight(r, age)
+  local n = tonumber(r[4]) or 1
+  local w = P.DECAY ^ age * math.min(5, math.sqrt(math.max(1, n)))
+  if not r[6] then w = w * 0.5 end
+  return w
+end
+-- everything worked out for an item, cached until its records change:
+-- {sell, buy, ask (the asking price), days (days it rests on), sales (sales seen), fromSales, newest (day)}
+function P.calc(id)
+  local c = P.cache[id]
+  if c then return c end
+  c = {days = 0, sales = 0}
+  P.cache[id] = c
+  local it = P.item(id)
+  if not it then return c end
+  local today = NS.day()
+  local rows, vals = {}, {}
+  for d, r in pairs(it.d or {}) do
+    local age = today - d
+    if type(r) == "table" and r[1] and age >= 0 and age < P.SPAN then
+      table.insert(rows, {r[1], P.weight(r, age), d}); table.insert(vals, r[1])
+    end
+  end
+  -- with 3 days or more, a day far off the usual (over 3 times, or under a third) is a bad scan
+  local med = #vals >= 3 and median(vals) or nil
+  local ask = {}
+  for _, p in ipairs(rows) do
+    if not med or (p[1] <= med * 3 and p[1] >= med / 3) then
+      table.insert(ask, {p[1], p[2]})
+      if not c.newest or p[3] > c.newest then c.newest = p[3] end
+    end
+  end
+  c.days = #ask
+  c.ask = quantile(ask, 0.5)
+  c.buy = quantile(ask, P.BUYQ)
+  -- sales: each counts by how many it was (up to 20) and 0.8 for each day back
+  local sp = {}
+  for d, list in pairs(it.s or {}) do
+    local age = today - d
+    if type(list) == "table" and age >= 0 and age < P.SPAN then
+      for _, x in ipairs(list) do
+        local u, q = tonumber(x[1]), tonumber(x[2]) or 1
+        if u and u > 0 then table.insert(sp, {u, P.DECAY ^ age * math.min(math.max(q, 1), 20)}) end
+        if u and u > 0 and (not c.newest or d > c.newest) then c.newest = d end
+      end
+    end
+  end
+  c.sales = #sp
+  if #sp >= P.MINSALES then
+    local v = quantile(sp, 0.5)
+    -- sales far off what it's listed for (over 3 times or under a third) are set aside: the asking price leads
+    if not c.ask or (v <= c.ask * 3 and v >= c.ask / 3) then c.sell, c.fromSales = v, true end
+  end
+  c.sell = c.sell or c.ask
+  if c.buy and c.sell and c.buy > c.sell then c.buy = c.sell end
+  return c
+end
+-- Sell at (what it really sells for) and how many days of scans it rests on. Every caller of the old single price
+-- (Deals, the Sell floor, disenchant worth, the public API) gets Sell at.
+function P.value(id)
+  local c = P.calc(id)
+  return c.sell, c.days
+end
+P.sell = P.value
+-- Buy at: the price it drops to on a cheap day
+function P.buy(id) return P.calc(id).buy end
 -- percent change: the last 3 days' average market price against the 11 days before; nil without enough of both
 function P.trend(id)
   local it = P.item(id)
@@ -167,14 +316,26 @@ function P.trend(id)
   return math.floor(((a / an) / (b / bn) - 1) * 100 + 0.5)
 end
 -- everything the tooltip and pages show for an item
+-- (2.13.0) value is Sell at (as before, the one price); buy, sell, ask, sales, fromSales; rough when it rests on one
+-- day or a thin market (under 3 listings), stale (days old) when its newest data is over STALE days old
 function P.info(id)
   local it = P.item(id) or {}
-  local v, days = P.value(id)
-  return {value = v, days = days, lo = it.lo, q = it.q, n = it.n, seen = it.seen, trend = P.trend(id)}
+  local c = P.calc(id)
+  local age = c.newest and (NS.day() - c.newest) or nil
+  local rough = (c.sell ~= nil) and not c.fromSales and (c.days <= 1 or (it.n ~= nil and it.n < 3)) or false
+  return {value = c.sell, days = c.days, lo = it.lo, q = it.q, n = it.n, seen = it.seen, trend = P.trend(id),
+    buy = c.buy, sell = c.sell, ask = c.ask, sales = c.sales, fromSales = c.fromSales or false, rough = rough,
+    stale = (age and age > P.STALE) and age or nil}
 end
--- what an item would bring at auction after the cut: the Goblin value less 5%
+-- a short grey note for a price: "rough", "5 days old", or "" (both: the age)
+function P.note(i)
+  if i.stale then return NS.C.grey .. "  " .. i.stale .. " days old|r" end
+  if i.rough then return NS.C.grey .. "  rough|r" end
+  return ""
+end
+-- what an item would bring at auction after the cut: Sell at less 5%
 function P.net(v) return v and math.floor(v * (1 - P.CUT)) or nil end
--- how many items have a Goblin value now
+-- how many items have a price now
 function P.count()
   local n = 0
   for id in pairs(NS.realm().items) do if P.value(id) then n = n + 1 end end
@@ -265,13 +426,6 @@ function P.series(key, days)
   end
   return m, lo, q, labels
 end
-local function median(t)
-  if #t == 0 then return nil end
-  table.sort(t)
-  local k = math.floor((#t + 1) / 2)
-  return #t % 2 == 1 and t[k] or (t[k] + t[k + 1]) / 2
-end
-P.median = median
 -- a price index for many items (the whole market, or those keep(id) says yes to): each item's price against its own
 -- usual price (its median over the range), the median of those each day, scaled to 100 on the range's first day with
 -- one. Items need prices on 2 days or more; a day needs 3 such items. Also each day's total listed and items seen.
@@ -306,9 +460,12 @@ function P.index(keep, days)
 end
 
 -- ---------------------------------------------------------------- public API (other addons, read only)
--- LootGoblin.API.v1.GetPrice(caller, itemID) -> Goblin value in copper, or nil
+-- LootGoblin.API.v1.GetPrice(caller, itemID) -> Sell at in copper (what it really sells for), or nil
 -- LootGoblin.API.v1.GetLowest(caller, itemID) -> lowest price at the last scan and how many days ago, or nil
--- LootGoblin.API.v1.GetInfo(caller, itemID) -> a copy of {value, days, lo, q, n, seen, trend}
+-- LootGoblin.API.v1.GetInfo(caller, itemID) -> a copy of {value (Sell at), days, lo, q, n, seen, trend, buy, sell, ask,
+--   sales, fromSales, rough, stale}
+-- (2.13.0) LootGoblin.API.v1.GetSellPrice(caller, itemID) -> Sell at, or nil (the same as GetPrice)
+-- (2.13.0) LootGoblin.API.v1.GetBuyPrice(caller, itemID) -> Buy at (the price it drops to on a cheap day), or nil
 -- (1.2.0) an item link with a random suffix gets that variant's price, or every variant's when it has none of its own
 local function idArg(x)
   local k = NS.keyOf(x)
@@ -330,4 +487,6 @@ LootGoblin.API.v1 = {
     for k, v in pairs(i) do out[k] = v end
     return out
   end,
+  GetSellPrice = function(_, item) local id = idArg(item); return id and (P.value(id)) or nil end,
+  GetBuyPrice = function(_, item) local id = idArg(item); return id and P.buy(id) or nil end,
 }

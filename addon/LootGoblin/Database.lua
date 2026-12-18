@@ -3,7 +3,7 @@
 --    before any scan (Auctioneer's Informant), and the disenchant table (Enchantrix): what an item turns into.
 --  * The Database page: search every item, built-in or scanned; pick one for its prices, a 30-day price history, what
 --    it disenchants into and what that's worth, and your sales.
--- Disenchant value: for each possible result, its chance x the average count x the result's Goblin value, added up.
+-- Disenchant value: for each possible result, its chance x the average count x the result's Sell at, added up.
 local _, NS = ...
 NS = NS or {}
 local DB = {cache = {}}
@@ -84,7 +84,7 @@ function DB.deRule(id)
   return nil
 end
 -- what disenchanting the item is worth: the expected value (copper, nil when no result has a price yet), each result
--- {mat, chance, average count, its Goblin value}, and whether some result had no price
+-- {mat, chance, average count, its Sell at}, and whether some result had no price
 function DB.deValue(id)
   local r = DB.deRule(id)
   if not r then return nil end
@@ -127,7 +127,7 @@ UI.addPage("database", "Database", function(pf, K)
     {"", 26, function(k) return k end, icon = true},
     {"Item", LW - 230, function(k) return UI.nameOf(k) end},
     {"Lvl", 34, function(k) local d = DB.get(k); return d and tostring(d.level) or "" end, right = true},
-    {"Value", 76, function(k) return NS.money((NS.P.value(k))) end, right = true},
+    {"Sell at", 76, function(k) return NS.money((NS.P.value(k))) end, right = true},
     {"Lowest", 76, function(k) local it = NS.P.item(k); return NS.money(it and it.lo) end, right = true},
   }, 22, function(k) DB.select(k) end)
   DB.list:SetPoint("TOPLEFT", 0, -54)
@@ -139,7 +139,7 @@ UI.addPage("database", "Database", function(pf, K)
   DB.name = K.text(P, 13, C.text, K.BOLD); DB.name:SetPoint("TOPLEFT", 60, -16); DB.name:SetWidth(PW - 74)
   DB.sub = K.text(P, 11, C.mute); DB.sub:SetPoint("TOPLEFT", 60, -34); DB.sub:SetWidth(PW - 74)
   DB.lines = {}
-  local L = {{"value", "Goblin value"}, {"low", "Lowest now"}, {"listed", "Listed"}, {"trend", "Trend"}, {"vendor", "Vendor"}, {"sales", "Your sales"}}
+  local L = {{"value", "Buy at / Sell at"}, {"low", "Lowest now"}, {"listed", "Listed"}, {"trend", "Trend"}, {"vendor", "Vendor"}, {"sales", "Your sales"}}
   for i, x in ipairs(L) do
     local l = K.text(P, 12, C.mute); l:SetPoint("TOPLEFT", 14, -62 - (i - 1) * 18); l:SetText(x[2])
     local v = K.text(P, 12, C.text); v:SetPoint("TOPRIGHT", -14, -62 - (i - 1) * 18); v:SetJustifyH("RIGHT"); v:SetWidth(PW - 130)
@@ -199,7 +199,9 @@ function DB.show()
   local KIND = {A = "Armor", W = "Weapon", T = "Trade goods", C = "Consumable", R = "Recipe", G = "Gem", M = "Other", B = "Bag", P = "Ammo", Q = "Quiver"}
   DB.sub:SetText(d and string.format("Item level %d, %s", d.level, KIND[d.kind] or "") or "Not in the built-in data")
   local i = NS.P.info(k)
-  DB.lines.value:SetText(NS.money(i.value) .. (i.days and i.days > 0 and (NS.C.grey .. "  from " .. i.days .. (i.days == 1 and " day" or " days") .. "|r") or ""))
+  -- (2.13.0) both prices, and what they rest on
+  local from = i.fromSales and (i.sales .. " sales") or (i.days and i.days > 0 and (i.days .. (i.days == 1 and " day" or " days"))) or nil
+  DB.lines.value:SetText(NS.money(i.buy) .. NS.C.grey .. " / |r" .. NS.money(i.sell) .. (from and (NS.C.grey .. "  from " .. from .. "|r") or "") .. NS.P.note(i))
   DB.lines.low:SetText(i.lo and (NS.money(i.lo) .. NS.C.grey .. "  " .. NS.ago(i.seen) .. "|r") or NS.money(nil))
   DB.lines.listed:SetText(i.q and ((i.n and (i.n .. " auctions, ") or "") .. i.q .. " in all") or "-")
   DB.lines.trend:SetText(i.trend and UI.pct(i.trend) or "-")

@@ -424,6 +424,14 @@ lua(L9, "NS.cfg().theme = 'undermine'; NS.ui.themeName(); NS.ui.picDrop.scripts.
 lua(L9, "for _, b in ipairs(NS.skin.menu.rows) do if b.shown and b.row.pic and b.row.pic.key == 'casino' then b.scripts.OnClick(b) end end", ns9)
 check("picking a picture puts it behind the window at once", lua(L9, "return NS.skin.pic.key, NS.cfg().artPick.undermine", ns9) == ("casino", "casino"))
 
+# (2.2.1) the Guide: topics on the left, Getting started first; one topic's features on the right, full text
+lua(L9, "NS.ui.open('guide')", ns9)
+r = lua(L9, "return NS.ui.guideList.data[1][1], NS.ui.guideTitle:GetText(), NS.ui.guideRows[1][1]:GetText()", ns9)
+check("Guide opens on Getting started, step 1 first", r == ("Getting started", "Getting started", "1. Open the auction house"), r)
+lua(L9, "for _, r in ipairs(NS.ui.guideList.rows) do local w = rawget(r, 'row'); if type(w) == 'table' and w[1] == 'Sell' then r.scripts.OnClick(r) end end", ns9)
+r = lua(L9, "return NS.ui.guideTitle:GetText(), NS.ui.guideRows[4][1]:GetText()", ns9)
+check("picking a topic shows its features", r == ("Sell", "Max"), r)
+
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")
 L2.execute("C_AuctionHouse.ReplicateItems = nil; __fire('AUCTION_HOUSE_SHOW')")

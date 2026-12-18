@@ -472,39 +472,44 @@ end, function()
 end)
 
 -- ---------------------------------------------------------------- Guide
+-- (2.2.1) areas on the left (Getting started first), the picked area's features on the right, each with its full
+-- description wrapped under its name
+UI.guideArea = 1
 UI.addPage("guide", "Guide", function(pf, K)
   local C = K.C
-  local W = UI.BW
-  local c = UI.section(pf, K, 0, 0, W, UI.BH, "Feature guide", "Every feature, a line or two each. Scroll with the mouse wheel.")
-  local rows = {}
-  for _, area in ipairs(NS.GUIDE or {}) do
-    table.insert(rows, {head = area[1], note = area[2]})
-    for _, it in ipairs(area[3]) do table.insert(rows, {name = it[1], what = it[2]}) end
+  local W, H = UI.BW, UI.BH
+  local LW = 190
+  UI.guideList = K.list(pf, LW, H, {{"Topics", LW - 16, function(a) return a[1] end}}, 26, function(a)
+    for i, x in ipairs(NS.GUIDE or {}) do if x == a then UI.guideArea = i end end
+    UI.guideDraw()
+  end)
+  UI.guideList:SetPoint("TOPLEFT")
+  local RW = W - LW - 10
+  local c = K.card(pf, RW, H)
+  c:SetPoint("TOPLEFT", LW + 10, 0)
+  UI.guideTitle = K.text(c, 16, C.line, K.BOLD); UI.guideTitle:SetPoint("TOPLEFT", 16, -14)
+  UI.guideNote = K.text(c, 11, C.mute); UI.guideNote:SetPoint("TOPLEFT", 16, -36); UI.guideNote:SetWidth(RW - 32); UI.guideNote:SetWordWrap(true)
+  UI.guideRows = {}
+  local rowH = 52
+  for n = 1, math.floor((H - 70) / rowH) do
+    local a = K.text(c, 13, C.text, K.BOLD); a:SetPoint("TOPLEFT", 16, -64 - (n - 1) * rowH); a:SetWidth(RW - 32)
+    local b = K.text(c, 12, C.mute); b:SetPoint("TOPLEFT", 16, -82 - (n - 1) * rowH); b:SetWidth(RW - 32)
+    b:SetWordWrap(true); b:SetJustifyV("TOP"); b:SetHeight(30)
+    UI.guideRows[n] = {a, b}
   end
-  UI.guideRows = rows
-  local n = math.floor((UI.BH - 60) / 20)
-  local lines = {}
-  for i = 1, n do
-    local a = K.text(c, 12, C.text, K.BOLD); a:SetPoint("TOPLEFT", 14, -52 - (i - 1) * 20); a:SetWidth(170)
-    local b = K.text(c, 12, C.mute); b:SetPoint("TOPLEFT", 190, -52 - (i - 1) * 20); b:SetWidth(W - 210)
-    lines[i] = {a, b}
-  end
-  UI.guideOff = 0
-  local function draw()
-    for i, l in ipairs(lines) do
-      local r = rows[UI.guideOff + i]
-      if r and r.head then
-        l[1]:SetText(""); l[1]:SetTextColor(C.line[1], C.line[2], C.line[3])
-        l[1]:SetText(string.upper(r.head)); l[2]:SetText(r.note or "")
-      elseif r then
-        l[1]:SetTextColor(C.text[1], C.text[2], C.text[3]); l[1]:SetText(r.name); l[2]:SetText(r.what)
-      else l[1]:SetText(""); l[2]:SetText("") end
+  function UI.guideDraw()
+    local areas = NS.GUIDE or {}
+    local area = areas[UI.guideArea] or areas[1]
+    UI.guideList.selected = area
+    UI.guideList:SetData(areas)
+    UI.guideTitle:SetText(area and area[1] or "")
+    UI.guideNote:SetText(area and area[2] or "")
+    for n, r in ipairs(UI.guideRows) do
+      local it = area and area[3][n]
+      r[1]:SetText(it and it[1] or ""); r[2]:SetText(it and it[2] or "")
     end
   end
-  UI.guideDraw = draw
-  c:EnableMouseWheel(true)
-  c:SetScript("OnMouseWheel", function(_, d) UI.guideOff = math.max(0, math.min(math.max(0, #rows - n), UI.guideOff - d * 3)); draw() end)
-  draw()
+  UI.guideDraw()
 end, function() if UI.guideDraw then UI.guideDraw() end end)
 
 -- ---------------------------------------------------------------- Settings

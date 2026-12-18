@@ -4,9 +4,17 @@
 local _, NS = ...
 NS = NS or {}
 
--- {area, note, {{name, what it does}, ...}}
+-- {area, note, {{name, what it does}, ...}}. (2.2.1) Getting started first, then the window, then the pages in the
+-- sidebar's order; the Guide page lists the areas on its left and shows one at a time.
 NS.GUIDE = {
-  {"The window", "Is the auction house when you open one, or opens anywhere with /goblin.", {
+  {"Getting started", "Five steps from your first auction house visit to your first sale.", {
+    {"1. Open the auction house", "Talk to an auctioneer. Loot Goblin opens in place of the game's window, on Browse. Game window in the header brings the game's back."},
+    {"2. Full scan", "Click Full scan (top right). It reads every auction and prices every item; the game allows one every 15 minutes. Prices settle over a few days of scans."},
+    {"3. Sell your bags", "Open Sell, pick an item: it checks the price now and fills in 1 copper under the lowest seller. Max posts all of it. Post, then the next item."},
+    {"4. Buy bargains", "Deals lists listings well under their price after a full scan. Browse searches anything. Buy shows the total, Confirm spends it."},
+    {"5. Count your gold", "Open your mailbox after sales: the Ledger records them, and the Overview adds up your last 7 days."},
+  }},
+  {"Window and scans", "Is the auction house when you open one, or opens anywhere with /goblin.", {
     {"Take over", "Opening the auction house opens Loot Goblin in place of the game's window, on Browse. Closing it closes the auction house."},
     {"Game window", "In the header at the auction house: the game's own window back, with Loot Goblin beside it. Take over switches back."},
     {"Full scan", "Every auction at once, about once every 15 minutes (the game's limit). Sets market prices and finds deals, then checks stackable goods' prices each with a quick scan."},

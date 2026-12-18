@@ -73,12 +73,12 @@ check("old days are pruned at login (40 days back)", lua(L, "return NS.P.item(14
 res = lua(L, '''local out = {}
 for _, k in ipairs(NS.ui.order) do local ok, e = pcall(NS.ui.open, k); if not ok or NS.ui.pages[k].failed then
   table.insert(out, k .. ": " .. tostring(e or NS.ui.pages[k].failed)) end end
-for _, c in ipairs({"", "", "deals", "sell", "auctions", "ledger", "settings", "guide", "overview", "help", "reset", "price 14047", "scan", "quick", "bogus"}) do
+for _, c in ipairs({"", "", "deals", "sell", "auctions", "ledger", "database", "db", "settings", "guide", "overview", "help", "reset", "price 14047", "scan", "quick", "bogus"}) do
   local ok, e = pcall(SlashCmdList.LOOTGOBLIN, c); if not ok then table.insert(out, "/goblin " .. c .. ": " .. tostring(e)) end end
 return table.concat(out, "; ")''', ns)
 check("every page opens and every slash command runs", res == "", res)
 check("sidebar order", list(lua(L, "return NS.ui.order", ns).values()) ==
-      ["overview", "deals", "sell", "auctions", "ledger", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
+      ["overview", "deals", "sell", "auctions", "ledger", "database", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
 check("scanning away from the auction house says why", "open the auction house first" in chat(L), chat(L)[-300:])
 check("no errors in chat after login and every page", "error" not in chat(L).lower() and ns.lastError is None, ns.lastError)
 
@@ -209,6 +209,37 @@ check("Ledger page, newest first", lua(L, "return NS.ui.ledList.data[1].kind", n
 lua(L, "NS.ui.open('overview')", ns)
 inc = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lua(L, "return NS.ui.ovl.income:GetText()", ns))
 check("Overview shows the 7-day sales", inc == "19g", inc)
+
+# ---------------------------------------------------------------- (1.3.0) the database
+check("built-in data: over 30,000 items, unpacked on demand", lua(L, "return NS.DATA.count", ns) > 30000)
+d = lua(L, "local d = NS.db.get(914); return d.name, d.level, d.q, d.kind", ns)
+check("built-in data: Large Ogre Chain Armor, level 30, uncommon armor", d == ("Large Ogre Chain Armor", 30, 2, "A"), d)
+check("an item the game hasn't loaded gets its name and vendor price from the data", lua(L, "local n, _, q, v = NS.item(1547); return n, q, v", ns) == ("Shield of the Faith", 2, 2795))
+r = lua(L, "local r = NS.db.deRule(914); return r[5][1][1], r[5][2][1], r[5][3][1]", ns)
+check("disenchanting a level 30 green: Soul Dust, Greater Astral Essence, Large Glimmering Shard", r == (11083, 11082, 11084), r)
+check("a green weapon gives mostly essence, armor mostly dust", lua(L, "local w; for _, r in ipairs(NS.DATA.disenchant) do if r[1] == 2 and r[2] == 'W' and r[3] == 26 then w = r end end; return w[5][2][2] > w[5][1][2]", ns))
+check("trade goods don't disenchant", lua(L, "return NS.db.deRule(14047) == nil", ns))
+lua(L, "NS.P.add(11083, 4000, 4000, 100, 10, true); NS.P.add(11082, 12000, 12000, 50, 5, true); NS.P.add(11084, 16000, 16000, 30, 3, true)", ns)
+dv = lua(L, "return (NS.db.deValue(914))", ns)
+check("disenchant value: 75% x 1.5 Soul Dust + 20% x 1.5 Essence + 5% Shard = 89s", dv == 8900, dv)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 914})")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip: Disenchant line", "Disenchant || 89s" in plain, plain)
+lua(L, "NS.realm().lastFull = 0; table.insert(__listings, {914, 1, 3000, 'Dumper'}); NS.scan.full()", ns)
+L.execute("__runTimers()")
+de = lua(L, "for _, d in ipairs(NS.realm().deals) do if d.id == 914 then return d.kind, d.de, d.profit end end", ns)
+check("Deals: armor listed at 30s that disenchants for 89s is a Disenchant deal (84s 55c after the cut, less 30s)", de == ("disenchant", 8900, 5455), (de, lua(L, "return NS.scan.busy, NS.realm().lastFull, #NS.realm().deals", ns)))
+lua(L, "NS.ui.open('database')", ns)
+check("Database page with nothing typed: priced items, most valuable first", lua(L, "return #NS.db.rows > 3 and (NS.P.value(NS.db.rows[1]) or 0) >= (NS.P.value(NS.db.rows[2]) or 0)", ns))
+lua(L, "NS.db.box:SetText('ogre chain'); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
+check("Database search finds built-in items by part of the name, case ignored", lua(L, "for _, k in ipairs(NS.db.rows) do if k == 914 then return true end end", ns))
+lua(L, "NS.db.select(914)", ns)
+txt = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lua(L, "return NS.db.de:GetText()", ns))
+check("Database card: disenchant results and worth", "Worth about 89s" in txt and "Soul Dust" in txt, txt)
+check("Database card: the price history has today's bar", lua(L, "return NS.db.bars[30].shown", ns))
+lua(L, "NS.db.box:SetText('zzzz nothing'); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
+check("Database search with no match is empty", lua(L, "return #NS.db.rows", ns) == 0)
+lua(L, "NS.db.box:SetText(''); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
 
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)

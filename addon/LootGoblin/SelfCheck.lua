@@ -98,6 +98,14 @@ add("look", "Theme and edges", function()
   if (NS.skin.square and true or false) ~= want then return "warn", "Edges changed: Reload UI to apply" end
   return "pass", NS.kit.theme[2] .. ", " .. (want and "square" or "rounded") .. " edges" .. (NS.skin.flat and " (shapes not loaded yet: restart the game)" or "")
 end)
+add("database", "Built-in item data and disenchanting", function()
+  need(NS.db, "no database in this build")
+  local n = NS.DATA and NS.DATA.count or 0
+  if n < 1000 then return "fail", "only " .. n .. " items in the built-in data" end
+  local r = NS.db.deRule(914) -- Large Ogre Chain Armor: uncommon armor, item level 30
+  if not (r and r[5][1][1] == 11083) then return "fail", "the disenchant table doesn't give Soul Dust for an item level 30 green" end
+  return "pass", string.format("%d items, %d disenchant rules", n, #NS.DATA.disenchant)
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

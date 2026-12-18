@@ -114,6 +114,11 @@ function NS.item(id)
     name = NS.V(C_Item and C_Item.GetItemNameByID, id)
   end
   if not icon then icon = NS.V(C_Item and C_Item.GetItemIconByID, id) or NS.V(GetItemIcon, id) end
+  -- (1.3.0) the built-in data fills in what the game hasn't loaded yet
+  if (not name or not vendor or vendor == 0) and NS.db then
+    local d = NS.db.get(id)
+    if d then name = name or d.name; q = q or d.q; if not vendor or vendor == 0 then vendor = d.vendor end end
+  end
   return name or ("item " .. id), link, q or 1, vendor or 0, icon or 134400
 end
 local QHEX = {[0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80"}
@@ -129,7 +134,7 @@ end
 NS.DEFAULTS = {
   theme = "undermine",
   edges = "round",   -- "round" or "square": the whole window's corners (Settings > Look)
-  tip = {value = true, low = true, listed = true, trend = true, vendor = true, sales = true},
+  tip = {value = true, low = true, listed = true, trend = true, vendor = true, disenchant = true, sales = true},
   dealPct = 70,      -- a listing is a deal at or under this percent of its Goblin value
   dealMin = 5000,    -- and when it makes at least this much (copper) after the auction house's cut
   undercut = "silver", -- "silver" (1 silver under), "pct1", "pct5" or "match"
@@ -227,12 +232,12 @@ NS.HELP = {
   {"scan", "full scan of the auction house (once every 15 minutes)"},
   {"quick", "quick scan: lowest price of everything listed"},
   {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"},
-  {"ledger", "open the Ledger"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
+  {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
   {"price <item>", "an item's prices in chat (shift-click it in)"},
   {"selftest", "run the self-check, then /reload to save it"},
   {"reset", "put the window back in the middle"},
 }
-local PAGES = {deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", settings = "settings", guide = "guide", overview = "overview"}
+local PAGES = {deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
 function NS.slash(msg)
   msg = tostring(msg or "")
   local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")

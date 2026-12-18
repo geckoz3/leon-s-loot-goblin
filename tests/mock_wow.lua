@@ -48,6 +48,7 @@ __items = {
   [7910] = {"Star Ruby", 2, 1000, true},
   [9999] = {"Test Blade", 2, 5000, false, "INVTYPE_WEAPON"},
   [15000] = {"Bandit Cinch", 2, 900, false, "INVTYPE_WAIST"},  -- random suffix gear
+  [914] = {"Large Ogre Chain Armor", 2, 2669, false, "INVTYPE_CHEST"},  -- disenchants into Soul Dust
 }
 __suffix = {[1019] = " of the Monkey", [1020] = " of the Eagle", [1021] = " of the Bear"}
 -- a link; sfx: the random suffix id (the 7th field after the item id)

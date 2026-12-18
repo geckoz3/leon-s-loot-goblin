@@ -8,7 +8,7 @@
 -- Every call goes through NS.V and checks the function exists, so a client without one says so instead of erroring.
 local _, NS = ...
 NS = NS or {}
-local S = {busy = nil, done = 0, total = 0, FULL_WAIT = 900, CHUNK = 2500, vc = {}, gear = {}}
+local S = {busy = nil, done = 0, total = 0, FULL_WAIT = 900, CHUNK = 2500, vc = {}, dv = {}, gear = {}}
 -- (1.2.0) is this item gear (it could have a random suffix)? Only gear's listings are read for their link
 function S.isGear(id)
   local g = S.gear[id]
@@ -90,6 +90,13 @@ function S.dealOf(id, unit, qty)
     local profit = (NS.P.net(v) - unit) * qty
     if profit >= (cfg.dealMin or 0) then return {id = id, u = unit, q = qty, v = v, vendor = vendor, kind = "value", profit = profit} end
   end
+  -- (1.3.0) worth more disenchanted: at or under the deal line of its disenchant value
+  local dv = S.dv[id]
+  if dv == nil then dv = (NS.db and NS.db.deValue(id)) or false; S.dv[id] = dv end
+  if dv and unit <= dv * cfg.dealPct / 100 then
+    local profit = (NS.P.net(dv) - unit) * qty
+    if profit >= (cfg.dealMin or 0) then return {id = id, u = unit, q = qty, v = v, de = dv, vendor = vendor, kind = "disenchant", profit = profit} end
+  end
   return nil
 end
 -- read every listing; split over frames, CHUNK at a time
@@ -98,7 +105,7 @@ function S.readReplicate()
   local info = AH("GetReplicateItemInfo")
   local self = me()
   local by, deals = {}, {}
-  S.vc = {} -- vendor prices, looked up once per item per scan
+  S.vc, S.dv = {}, {} -- vendor prices and disenchant values, looked up once per item per scan
   progress(0, num)
   local i = 0
   local function step()

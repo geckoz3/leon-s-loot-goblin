@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.3 (2026-12-18)
+- **Fixed: Ledger icons.** Sales, buys and returned auctions from the mail showed a question mark: the mail gives the
+  item's name, and the game only knows names of items it has loaded. The built-in item data now fills in the item, so
+  they show their icon (and their tooltip on mouse-over). Lines already in your Ledger get theirs too.
+- **Fixed: sales counted twice.** Some sales showed twice in the Ledger (a Journeyman's Backpack, a Blueprint:
+  Sewing Machine, both at the same time and price), which also doubled the Overview's sales. The doubles are removed
+  once when you log in, and a mail is now never counted twice, while two real identical sales still count as two.
+
 ## 2.0.2 (2026-12-18)
 - **Fixed: the Goblin value is the price items list for.** Each day's price is now that day's lowest normal price,
   the cheapest listing by other sellers (listings under half the usual price are set aside as deals or mistakes).

@@ -142,6 +142,7 @@ NS.DEFAULTS = {
   duration = 2,      -- 1 = 12 h, 2 = 24 h, 3 = 48 h
   roundSilver = false, -- prices in whole silver (Forever's auction house takes copper)
   withAH = true,     -- the window opens beside the auction house
+  chat = true,       -- (2.8.0) a chat line for each post (fees, what you'd make) and each sale (what you'll get)
 }
 local function fill(t, d)
   for k, v in pairs(d) do

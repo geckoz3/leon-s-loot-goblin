@@ -49,6 +49,7 @@ NS.GUIDE = {
     {"Max", "Sets How many to every one of it in your bags."},
     {"Right-click", "At the auction house, right-click an item in your bags: Sell opens with it picked and its price checked."},
     {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},
+    {"In chat", "Each post says its fees (the deposit, back if it sells, and the 5% cut) and what you make if it sells. Each sale says what you'll get after the cut and your session's total. Settings turns it off."},
   }},
   {"My auctions", "Your auctions and who undercut them.", {
     {"Undercut", "Another seller asks less than you at your last scan."},
@@ -87,6 +88,7 @@ NS.GUIDE = {
     {"At the auction house", "Take over (Loot Goblin is the auction house), Beside it (the game's window with Loot Goblin on its right), or Off."},
     {"Undercut, Floor, Deal line, Duration", "How far under to post, the least you'll take, what counts as a deal, and how long auctions last."},
     {"Tooltip lines", "Turn each line on or off."},
+    {"Posts and sales in chat", "A chat line for each post and each sale; off for none."},
     {"Theme", "The dropdown lists every theme, Classes and Places, with its picture; a big preview on mouse-over. Applies after Reload UI."},
     {"Picture and Game art", "The theme's game art behind the window, and how strongly it shows through the slate and cards: Off, Soft, Medium, Strong. Both change at once."},
     {"Edges", "Rounded or Square corners for the whole window: cards, buttons, lists and boxes. Shows after Reload UI."},

@@ -145,6 +145,28 @@ function NS.item(id)
   end
   return name or ("item " .. id), link, q or 1, vendor or 0, icon or 134400
 end
+-- (2.14.0) an item's item level, for gear only (armor and weapons): nil for reagents, trade goods, consumables and
+-- the rest, whose level means nothing to a buyer. itemKey (from a browse result) wins when it names a level; then the
+-- built-in data; then the game's item info for items the data doesn't know.
+function NS.ilvl(key, itemKey)
+  local id = NS.baseId(key)
+  if type(id) ~= "number" then return nil end
+  local d = NS.db and NS.db.get(id)
+  local lvl
+  if d then
+    if d.kind ~= "A" and d.kind ~= "W" then return nil end
+    lvl = d.level
+  else
+    -- not in the data: the game's class says whether it's gear; not loaded yet, only a browse result's level counts
+    local _, _, _, l, _, _, _, _, _, _, _, cls = NS.V((C_Item and C_Item.GetItemInfo) or GetItemInfo, id)
+    if cls ~= nil and cls ~= 2 and cls ~= 4 then return nil end
+    if cls ~= nil then lvl = l end
+  end
+  local k = type(itemKey) == "table" and tonumber(itemKey.itemLevel)
+  if k and k > 0 then return k end
+  lvl = tonumber(lvl)
+  return lvl and lvl > 0 and lvl or nil
+end
 local QHEX = {[0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee", "ff8000", "e6cc80"}
 function NS.qhex(q) return "|cff" .. (QHEX[q or 1] or "ffffff") end
 -- the item id in a link or "item:123" string
@@ -158,7 +180,7 @@ end
 NS.DEFAULTS = {
   theme = "undermine",
   edges = "round",   -- "round" or "square": the whole window's corners (Settings > Look)
-  tip = {value = true, low = true, listed = true, trend = true, vendor = true, disenchant = true, sales = true},
+  tip = {ilvl = true, value = true, low = true, listed = true, trend = true, vendor = true, disenchant = true, sales = true},
   dealPct = 70,      -- a listing is a deal at or under this percent of its Sell at
   dealMin = 5000,    -- and when it makes at least this much (copper) after the auction house's cut
   undercut = "copper", -- "copper" (1 copper under), "silver" (1 silver under), "pct1", "pct5" or "match"

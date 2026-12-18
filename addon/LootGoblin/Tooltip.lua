@@ -1,4 +1,5 @@
--- Leon's Loot Goblin: prices on item tooltips. Each line can be turned off in Settings > Tooltip lines.
+-- Leon's Loot Goblin: prices (and gear's item level, when the game doesn't show it) on item tooltips. Each line can
+-- be turned off in Settings > Tooltip lines.
 -- The modern client's TooltipDataProcessor adds them to every item tooltip; older clients use OnTooltipSetItem.
 -- Hold Shift on a stack in your bags to see the whole stack's worth.
 local _, NS = ...
@@ -43,9 +44,39 @@ function T.lines(id, count)
   end
   return out
 end
-function T.add(tt, id, count)
+-- (2.14.0) the game's item level line, as a pattern: ITEM_LEVEL ("Item Level %d") with its number as digits
+function T.levelPattern()
+  local f = rawget(_G, "ITEM_LEVEL")
+  if type(f) ~= "string" or not f:find("%d", 1, true) then f = "Item Level %d" end
+  f = f:gsub("%%d", "\001"):gsub("([%%%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("\001", "%%d+")
+  return f
+end
+-- (2.14.0) does the game's own tooltip already show an item level? Read from the tooltip's data (modern client) or
+-- its left-hand lines, so the line is never shown twice
+function T.hasLevel(tt, data)
+  local pat = T.levelPattern()
+  local function has(t) return type(t) == "string" and not NS.issecret(t) and t:find(pat) ~= nil end
+  if type(data) == "table" and type(data.lines) == "table" then
+    for _, l in ipairs(data.lines) do if type(l) == "table" and has(l.leftText) then return true end end
+  end
+  local name = tt.GetName and tt:GetName()
+  local n = tt.NumLines and tt:NumLines()
+  if type(name) == "string" and type(n) == "number" then
+    for i = 1, n do
+      local fs = rawget(_G, name .. "TextLeft" .. i)
+      if fs and fs.GetText and has(fs:GetText()) then return true end
+    end
+  end
+  return false
+end
+function T.add(tt, id, count, data)
   if not (tt and id) or tt.lgDone == id then return end
   local lines = T.lines(id, count)
+  -- (2.14.0) gear's item level first, only when the game's tooltip doesn't show one already
+  if NS.cfg().tip.ilvl then
+    local l = NS.ilvl(id)
+    if l and not T.hasLevel(tt, data) then table.insert(lines, 1, {"Item level", tostring(l)}) end
+  end
   if #lines == 0 then return end
   tt.lgDone = id
   local b = NS.C.brand
@@ -73,7 +104,7 @@ function T.hook()
       if NS.issecret(id) then return end
       local link = data.hyperlink
       if not (type(link) == "string" and not NS.issecret(link)) and tt.GetItem then link = select(2, tt:GetItem()) end
-      T.add(tt, (type(link) == "string" and NS.keyOf(link)) or id, stackOf(tt))
+      T.add(tt, (type(link) == "string" and NS.keyOf(link)) or id, stackOf(tt), data)
     end)
     T.hooked = "data"
   else

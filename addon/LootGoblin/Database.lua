@@ -123,13 +123,14 @@ UI.addPage("database", "Database", function(pf, K)
   DB.clearBtn = K.clear(holder, e)
   DB.hint = K.text(holder, 12, C.mute); DB.hint:SetPoint("LEFT", 10, 0)
   DB.hint:SetText("Search " .. (NS.DATA and NS.DATA.count or 0) .. " items...")
+  -- (2.14.0) iLvl: gear only (blank for reagents and the rest); click a column title to sort by it
   DB.list = K.list(pf, LW, H - 54, {
     {"", 26, function(k) return k end, icon = true},
-    {"Item", LW - 230, function(k) return UI.nameOf(k) end},
-    {"Lvl", 34, function(k) local d = DB.get(k); return d and tostring(d.level) or "" end, right = true},
-    {"Sell at", 76, function(k) return NS.money((NS.P.value(k))) end, right = true},
-    {"Lowest", 76, function(k) local it = NS.P.item(k); return NS.money(it and it.lo) end, right = true},
-  }, 22, function(k) DB.select(k) end)
+    {"Item", LW - 236, function(k) return UI.nameOf(k) end, sort = "name"},
+    {"iLvl", 40, function(k) local l = NS.ilvl(k); return l and tostring(l) or "" end, right = true, sort = "ilvl"},
+    {"Sell at", 76, function(k) return NS.money((NS.P.value(k))) end, right = true, sort = "sell"},
+    {"Lowest", 76, function(k) local it = NS.P.item(k); return NS.money(it and it.lo) end, right = true, sort = "low"},
+  }, 22, function(k) DB.select(k) end, function(k) DB.sortBy(k) end)
   DB.list:SetPoint("TOPLEFT", 0, -54)
   -- the item on the right
   local PW = W - LW - 10
@@ -172,8 +173,9 @@ function DB.refresh()
   DB.hint:SetShown(text == "")
   if DB.dirty or not DB.rows or text == "" then
     DB.dirty = false
-    DB.rows = DB.search(text)
+    DB.rows = DB.sorted(DB.search(text))
   end
+  DB.list.sortKey, DB.list.sortDesc = DB.sortKey, DB.sortDesc
   DB.list:SetData(DB.rows, #text >= 2 and "No item has that in its name." or "No prices yet: scan the auction house, or type a name to search every item.")
   if not DB.sel and DB.rows[1] then DB.sel = DB.rows[1] end
   DB.list.selected = DB.sel
@@ -182,6 +184,33 @@ function DB.refresh()
   DB.find:SetUsable(NS.ahOpen and DB.sel ~= nil, "open the auction house first")
 end
 NS.on("LG_PRICES", function() DB.dirty = true end)
+-- (2.14.0) sorting the list: nil keeps the search's order (most valuable first); "name", "ilvl" (highest first on the
+-- first click), "sell" (Sell at) or "low" (lowest now). Items without the value (no item level, no price) go last.
+function DB.sortBy(k)
+  if DB.sortKey == k then DB.sortDesc = not DB.sortDesc else DB.sortKey, DB.sortDesc = k, k ~= "name" end
+  DB.dirty = true
+  DB.refresh()
+end
+function DB.sorted(rows)
+  local k, desc = DB.sortKey, DB.sortDesc
+  if not k then return rows end
+  local val, order = {}, {}
+  for i, r in ipairs(rows) do
+    order[r] = i
+    if k == "name" then val[r] = (UI.nameOf(r) or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()
+    elseif k == "ilvl" then val[r] = NS.ilvl(r)
+    elseif k == "sell" then val[r] = NS.P.value(r)
+    else local it = NS.P.item(r); val[r] = it and it.lo end
+  end
+  table.sort(rows, function(a, b)
+    local x, y = val[a], val[b]
+    if x == y then return order[a] < order[b] end
+    if x == nil then return false elseif y == nil then return true end
+    if desc then return x > y end
+    return x < y
+  end)
+  return rows
+end
 function DB.select(k) DB.sel = k; DB.list.selected = k; DB.list:Draw(); DB.show() end
 function DB.show()
   local k = DB.sel
@@ -197,7 +226,9 @@ function DB.show()
   DB.icon:SetTexture(icon)
   DB.name:SetText(UI.nameOf(k))
   local KIND = {A = "Armor", W = "Weapon", T = "Trade goods", C = "Consumable", R = "Recipe", G = "Gem", M = "Other", B = "Bag", P = "Ammo", Q = "Quiver"}
-  DB.sub:SetText(d and string.format("Item level %d, %s", d.level, KIND[d.kind] or "") or "Not in the built-in data")
+  -- (2.14.0) the item level only for gear: a reagent's level means nothing to a buyer
+  local lvl = NS.ilvl(k)
+  DB.sub:SetText(d and ((lvl and ("Item level " .. lvl .. ", ") or "") .. (KIND[d.kind] or "")) or (lvl and ("Item level " .. lvl)) or "Not in the built-in data")
   local i = NS.P.info(k)
   -- (2.13.0) both prices, and what they rest on
   local from = i.fromSales and (i.sales .. " sales") or (i.days and i.days > 0 and (i.days .. (i.days == 1 and " day" or " days"))) or nil

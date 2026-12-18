@@ -496,10 +496,32 @@ BR.QUAL = {{0, "Poor", "PoorQuality"}, {1, "Common", "CommonQuality"}, {2, "Unco
   {3, "Rare", "RareQuality"}, {4, "Epic", "EpicQuality"}}
 BR.quals = {[0] = true, true, true, true, true}
 function BR.allQuals() for _, q in ipairs(BR.QUAL) do if not BR.quals[q[1]] then return false end end return true end
--- (2.10.0) sorting the results: "name", "price" (lowest), "qty" (how many are up) or "pct" (share of Buy at)
+-- (2.10.0) sorting the results: "name", "price" (lowest), "qty" (how many are up), "pct" (share of Buy at) or
+-- (2.14.0) "ilvl" (item level; highest first on the first click, items without one always last)
 BR.sortKey, BR.sortDesc = "price", false
 function BR.sortBy(k)
-  if BR.sortKey == k then BR.sortDesc = not BR.sortDesc else BR.sortKey, BR.sortDesc = k, k == "qty" end
+  if BR.sortKey == k then BR.sortDesc = not BR.sortDesc else BR.sortKey, BR.sortDesc = k, k == "qty" or k == "ilvl" end
+  BR.refresh()
+end
+-- (2.14.0) the item level filter: BR.lvlMin and BR.lvlMax (nil: no limit). The game's browse search has no item level
+-- filter, so it works on the results here, as soon as it's typed, with no new search. With a limit set, items without
+-- an item level (reagents, trade goods, consumables) are hidden: you asked for gear of those levels.
+function BR.ilvl(r) return NS.ilvl(r.key, r.itemKey) end
+function BR.lvlOn() return BR.lvlMin ~= nil or BR.lvlMax ~= nil end
+function BR.lvlOk(r)
+  if not BR.lvlOn() then return true end
+  local l = BR.ilvl(r)
+  if not l then return false end
+  return (not BR.lvlMin or l >= BR.lvlMin) and (not BR.lvlMax or l <= BR.lvlMax)
+end
+-- a box's text as a level: a whole number from 1 up, else nil (no limit)
+function BR.lvlOf(text)
+  local n = tonumber((tostring(text or ""):gsub("%s", "")))
+  if not n or n < 1 then return nil end
+  return math.floor(n)
+end
+function BR.setLevels(lo, hi)
+  BR.lvlMin, BR.lvlMax = lo, hi
   BR.refresh()
 end
 local function priceSort()
@@ -586,19 +608,22 @@ function BR.view()
   for _, r in ipairs(BR.results) do
     local name, q = BR.info(r)
     local ok = (q == nil or BR.quals[q] ~= false) and (not BR.suffix or name:lower():find(BR.suffix, 1, true) ~= nil)
-    if ok then table.insert(out, r) end
+    if ok and BR.lvlOk(r) then table.insert(out, r) end
   end
   local k, desc = BR.sortKey, BR.sortDesc
   local function v(r)
     if k == "name" then return (BR.info(r)):lower()
     elseif k == "qty" then return r.q or 0
     elseif k == "pct" then local gv = NS.P.buy(r.key); return gv and gv > 0 and r.lo / gv or math.huge
+    elseif k == "ilvl" then return BR.ilvl(r)
     else return r.lo or 0 end
   end
-  for i, r in ipairs(out) do r.order = i end
+  for i, r in ipairs(out) do r.order, r.sv = i, v(r) end
   table.sort(out, function(a, b)
-    local x, y = v(a), v(b)
+    local x, y = a.sv, b.sv
     if x == y then return a.order < b.order end
+    -- (2.14.0) no item level: last, whichever way the column is turned
+    if x == nil then return false elseif y == nil then return true end
     if desc then return x > y end
     return x < y
   end)
@@ -825,7 +850,7 @@ UI.addPage("browse", "Browse", function(pf, K)
   e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); local ok, why = BR.search(self:GetText()); if not ok then NS.say(why) end end)
   BR.box = e
-  BR.hint = K.text(holder, 12, C.mute); BR.hint:SetPoint("LEFT", 10, 0); BR.hint:SetText("Search the auction house...")
+  BR.hint = K.text(holder, 12, C.mute); BR.hint:SetPoint("LEFT", 10, 0); BR.hint:SetText("Search the auction house...  (\"of the Owl\" finds suffixes)")
   e:SetScript("OnTextChanged", function(self) BR.hint:SetShown((self:GetText() or "") == "") end)
   -- (2.11.0) the x: empties the box and the results
   BR.clearBtn = K.clear(holder, e, function() BR.clear() end)
@@ -865,8 +890,29 @@ UI.addPage("browse", "Browse", function(pf, K)
     b.q = q[1]
     BR.qualBtns[i] = b
   end
-  BR.sortNote = K.text(top, 10, C.mute); BR.sortNote:SetPoint("TOPRIGHT", -14, -46); BR.sortNote:SetJustifyH("RIGHT")
-  BR.sortNote:SetText("Click a column to sort. \"of the Owl\" finds suffixes.")
+  -- (2.14.0) item level: from and to, on the results as they're typed (the suffix hint moved into the search box)
+  local ll = K.label(top, "Item level"); ll:SetPoint("TOPLEFT", 512, -46)
+  BR.lvlBoxes = {}
+  for i = 1, 2 do
+    local h = CreateFrame("Frame", nil, top); h:SetSize(52, 22)
+    h:SetPoint("TOPLEFT", 592 + (i - 1) * 82, -41)
+    K.dress(h, C.deep, 1, C.edge, 8)
+    local b = CreateFrame("EditBox", nil, h)
+    b:SetPoint("TOPLEFT", 8, -2); b:SetPoint("BOTTOMRIGHT", -8, 2)
+    b:SetFont(K.FONT, 12, ""); b:SetAutoFocus(false)
+    if b.SetNumeric then b:SetNumeric(true) end
+    if b.SetMaxLetters then b:SetMaxLetters(3) end
+    b:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    b:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    b:SetScript("OnTextChanged", function()
+      BR.setLevels(BR.lvlOf(BR.lvlBoxes[1]:GetText()), BR.lvlOf(BR.lvlBoxes[2]:GetText()))
+    end)
+    b.hint = K.text(h, 11, C.mute); b.hint:SetPoint("LEFT", 8, 0); b.hint:SetText(i == 1 and "min" or "max")
+    BR.lvlBoxes[i] = b
+  end
+  local to = K.text(top, 11, C.mute); to:SetPoint("LEFT", BR.lvlBoxes[1]:GetParent(), "RIGHT", 8, 0); to:SetText("to")
+  BR.lvlNote = K.text(top, 10, C.mute); BR.lvlNote:SetPoint("LEFT", BR.lvlBoxes[2]:GetParent(), "RIGHT", 8, 0)
+  BR.lvlNote:SetText("gear only")
   -- categories (2.10.0: with subcategories; click one with a + to open it)
   local CW = 150
   BR.catList = K.list(pf, CW, H - TOP, {{"Category", CW - 16, function(r)
@@ -880,18 +926,21 @@ UI.addPage("browse", "Browse", function(pf, K)
   BR.catList.chosen = function(r) return r.node == BR.node end
   BR.catList:SetPoint("TOPLEFT", 0, -TOP)
   -- results (2.10.0: click a column title to sort by it; again to turn it round)
-  local RW = W - CW - 10 - 10 - 300
+  -- (2.14.0) the listings panel gave 20 to the results, for the item level column
+  local LW = 280
+  local RW = W - CW - 10 - 10 - LW
   BR.list = K.list(pf, RW, H - TOP, {
     {"", 26, function(r) return r.key end, icon = true},
-    {"Item", RW - 232, function(r) local n, q = BR.info(r); return NS.qhex(q) .. n .. "|r" end, sort = "name"},
+    {"Item", RW - 262, function(r) local n, q = BR.info(r); return NS.qhex(q) .. n .. "|r" end, sort = "name"},
+    -- (2.14.0) item level: gear only, blank for everything else
+    {"iLvl", 40, function(r) local l = BR.ilvl(r); return l and tostring(l) or "" end, right = true, sort = "ilvl"},
     {"Lowest", 78, function(r) return NS.money(r.lo) end, right = true, sort = "price"},
-    {"Up", 50, function(r) return tostring(r.q) end, right = true, sort = "qty"},
+    {"Up", 44, function(r) return tostring(r.q) end, right = true, sort = "qty"},
     -- (2.13.0) the lowest against Buy at: under 100% is cheaper than it gets on a cheap day
-    {"Value", 54, function(r) local v = NS.P.buy(r.key); return v and v > 0 and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true, sort = "pct"},
+    {"Value", 50, function(r) local v = NS.P.buy(r.key); return v and v > 0 and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true, sort = "pct"},
   }, 22, function(r) BR.select(r) end, function(k) BR.sortBy(k) end)
   BR.list:SetPoint("TOPLEFT", CW + 10, -TOP)
   -- the picked item's listings and the buy bar
-  local LW = 300
   local P = K.card(pf, LW, H - TOP)
   P:SetPoint("TOPLEFT", CW + 10 + RW + 10, -TOP)
   BR.name = K.text(P, 13, C.text, K.BOLD); BR.name:SetPoint("TOPLEFT", 12, -12); BR.name:SetWidth(LW - 24 - 78)
@@ -905,7 +954,7 @@ UI.addPage("browse", "Browse", function(pf, K)
   BR.lst = K.list(P, LW - 16, H - TOP - 170, {
     {"Each", 100, function(l) return NS.money(l.u) end, right = true},
     {"Qty", 56, function(l) return tostring(l.q or 1) end, right = true},
-    {"", 110, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
+    {"", 90, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
   }, 22, function(l) BR.click(l) end)
   BR.lst.chosen = function(l) return BR.isPicked(l) end
   BR.lst:SetPoint("TOPLEFT", 8, -50)
@@ -940,8 +989,11 @@ function BR.refresh()
   for _, b in ipairs(BR.qualBtns) do b:SetOn(BR.quals[b.q] and true or false) end
   BR.list.sortKey, BR.list.sortDesc = BR.sortKey, BR.sortDesc
   BR.list.selected = BR.pick
+  for _, b in ipairs(BR.lvlBoxes) do b.hint:SetShown((b:GetText() or "") == "") end
   BR.list:SetData(BR.view(), not NS.ahOpen and "Open the auction house to browse it." or BR.waiting and "Searching..."
-    or (#BR.results > 0 and "None of these match the qualities picked" .. (BR.suffix and (" and \"" .. BR.suffix .. "\"") or "") .. ".")
+    or (#BR.results > 0 and "None of these match the qualities" .. (BR.lvlOn() and " and item levels" or "") .. " picked"
+      .. (BR.suffix and (" and \"" .. BR.suffix .. "\"") or "") .. "."
+      .. (BR.lvlOn() and not BR.full and " More results may have some." or ""))
     or "Type a name (or nothing, for everything) and press Search.")
   BR.go:SetUsable(NS.ahOpen, "open the auction house first")
   BR.moreBtn:SetUsable(NS.ahOpen and #BR.results > 0 and not BR.full, BR.full and "that's every result" or "search first")

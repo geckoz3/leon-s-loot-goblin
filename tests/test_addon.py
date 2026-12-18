@@ -385,7 +385,7 @@ r = lua(L, "local b = NS.browse; local n = 0; for _, x in ipairs(b.listings) do 
 check("Stackable goods: Shift-click sets How many to every one picked (one purchase)", r[0] == str(r[1]) and r[2] >= 2, r)
 # ---------------------------------------------------------------- (2.12.0) Refresh on Browse: the search and the picked item, live
 lua(L, "NS.browse.refresh()", ns)
-r = lua(L, "local b = NS.browse; return b.againBtn.why, b.recheckBtn.why, b.againBtn.t:GetText(), b.recheckBtn.t:GetText(), b.pages", ns)
+r = lua(L, "local b = NS.browse; return rawget(b.againBtn, 'why'), rawget(b.recheckBtn, 'why'), b.againBtn.t:GetText(), b.recheckBtn.t:GetText(), b.pages", ns)
 check("Refresh: both buttons ready with a search up and Runecloth picked (2 pages loaded)", r == (None, None, "Refresh", "Refresh", 2), r)
 before = lua(L, "local b = NS.browse; local u = {}; for _, x in ipairs(b.sels) do table.insert(u, x.u .. 'x' .. x.q) end; return table.concat(u, ','), b.qtyBox:GetText(), #b.results", ns)
 L.execute("""__realGBR = C_AuctionHouse.GetBrowseResults
@@ -437,7 +437,7 @@ busy = "the auction house is still answering the last search: a moment"
 check("Refresh while the auction house is busy: both buttons grey with the reason, and nothing is sent", r == (busy, busy, False, False), r)
 check("Refresh while busy: greyed out for real (not clickable)", lua(L, "return rawget(NS.browse.againBtn, '_en'), rawget(NS.browse.recheckBtn, '_en')", ns) == (False, False))
 L.execute("C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end; __fire('AUCTION_HOUSE_THROTTLED_SYSTEM_READY')")
-check("Refresh comes back on its own when the auction house says it's ready", lua(L, "return NS.browse.againBtn.why, NS.browse.recheckBtn.why", ns) == (None, None))
+check("Refresh comes back on its own when the auction house says it's ready", lua(L, "return rawget(NS.browse.againBtn, 'why'), rawget(NS.browse.recheckBtn, 'why')", ns) == (None, None))
 lua(L, "NS.browse.select(nil); NS.browse.refresh()", ns)
 check("Refresh on listings waits for a pick", lua(L, "return NS.browse.recheckBtn.why, (select(2, NS.browse.recheck()))", ns) == ("pick an item first", "pick an item first"))
 L.execute("__gearRes = {{240000, 777}}")

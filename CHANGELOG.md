@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0 (2026-12-18)
+- **Random-suffix gear gets its own price:** a Bandit Cinch of the Monkey and one of the Eagle each have their own
+  Goblin value, lowest price and deals, on tooltips, Deals, Sell and My auctions, with the suffix in the name.
+  Before, every suffix of an item shared one price.
+- **Goblin value (any suffix)** on a tooltip: when a variant hasn't been seen yet, it shows the price of all that
+  item's variants together, and says so.
+
 ## 1.1.0 (2026-12-18)
 - **Edges** in Settings > Look: **Rounded** (as before) or **Square** corners for the whole window: every card,
   button, list, box and the window itself. Square draws sharp corners with a thin outline. Like the theme, a change

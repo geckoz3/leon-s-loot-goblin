@@ -38,6 +38,7 @@ NS.GUIDE = {
   }},
   {"Tooltips", "Prices on every item tooltip.", {
     {"Goblin value", "What the item really sells around: the middle of the last 14 days' market prices, recent days counting more."},
+    {"Random suffixes", "Gear like Bandit Cinch of the Monkey has its own price per suffix. With none yet, the tooltip shows every variant's, marked any suffix."},
     {"Lowest now", "The lowest other seller at your last scan, and how long ago."},
     {"Listed, Trend, Vendor", "How many are up, how the price moved this week, and what a vendor pays."},
     {"Your sales", "How many you've sold and for how much each, and how many came back."},

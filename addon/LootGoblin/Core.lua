@@ -74,8 +74,37 @@ function NS.ago(t)
 end
 
 -- ---------------------------------------------------------------- items
--- name, link, quality, vendor price, icon for an item id; nil fields until the game has the item cached
+-- (1.2.0) Price keys. Most items are priced by item id. Gear with a random suffix ("of the Bear", "of the Eagle") is
+-- priced per suffix: its key is "id:suffix", so a Bandit Cinch of the Monkey and one of the Eagle each get their own
+-- Goblin value. Every variant is also counted under the plain id, the price of "any of them".
+-- key from a number (itself), an item link, an "item:..." string or the auction house's itemKey table
+function NS.keyOf(x)
+  if type(x) == "number" then return x end
+  if type(x) == "table" then
+    local id = x.itemID
+    if not id then return nil end
+    local s = tonumber(x.itemSuffix or 0) or 0
+    return s ~= 0 and (id .. ":" .. s) or id
+  end
+  if type(x) ~= "string" then return nil end
+  local id, sfx = x:match("item:(%d+):[^:]*:[^:]*:[^:]*:[^:]*:[^:]*:(%-?%d*)")
+  if not id then
+    id = x:match("^(%d+):(%-?%d+)$") and x or nil
+    if id then return x end
+    return tonumber(x:match("item:(%d+)") or x:match("^(%d+)$"))
+  end
+  sfx = tonumber(sfx)
+  if sfx and sfx ~= 0 then return id .. ":" .. sfx end
+  return tonumber(id)
+end
+-- the plain item id of a key
+function NS.baseId(key)
+  if type(key) == "number" then return key end
+  return tonumber(tostring(key or ""):match("^(%d+)"))
+end
+-- name, link, quality, vendor price, icon for an item id (or a price key); nil fields until the game has it cached
 function NS.item(id)
+  if type(id) == "string" then id = NS.baseId(id) end
   if type(id) ~= "number" then return nil end
   local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local name, link, q, _, _, _, _, _, _, icon, vendor = NS.V(gi, id)

@@ -8,7 +8,18 @@
 -- Every call goes through NS.V and checks the function exists, so a client without one says so instead of erroring.
 local _, NS = ...
 NS = NS or {}
-local S = {busy = nil, done = 0, total = 0, FULL_WAIT = 900, CHUNK = 2500, vc = {}}
+local S = {busy = nil, done = 0, total = 0, FULL_WAIT = 900, CHUNK = 2500, vc = {}, gear = {}}
+-- (1.2.0) is this item gear (it could have a random suffix)? Only gear's listings are read for their link
+function S.isGear(id)
+  local g = S.gear[id]
+  if g == nil then
+    local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    local _, _, _, loc = NS.V(f, id)
+    g = type(loc) == "string" and loc ~= "" and loc ~= "INVTYPE_NON_EQUIP_IGNORE" and loc ~= "INVTYPE_BAG"
+    S.gear[id] = g
+  end
+  return g
+end
 NS.scan = S
 local function AH(fn) return NS.api("AuctionHouse", fn) end
 local function priceSort()
@@ -99,14 +110,22 @@ function S.readReplicate()
       count = (type(count) == "number" and count > 0) and count or 1
       if type(id) == "number" and type(buyout) == "number" and buyout > 0 then
         local unit = math.floor(buyout / count + 0.5)
-        local b = by[id]
-        if not b then b = {list = {}, lo = nil, q = 0, n = 0}; by[id] = b end
-        table.insert(b.list, {unit, count})
-        b.q, b.n = b.q + count, b.n + 1
+        local key, link = id, nil
+        if S.isGear(id) then
+          link = NS.V(AH("GetReplicateItemLink"), i)
+          key = NS.keyOf(link) or id
+        end
         local mine = self and owner == self
+        -- the listing counts under its own key, and a suffix variant under the plain id too
+        for _, k in ipairs(key ~= id and {key, id} or {key}) do
+          local b = by[k]
+          if not b then b = {list = {}, lo = nil, q = 0, n = 0, link = k == key and link or nil}; by[k] = b end
+          table.insert(b.list, {unit, count})
+          b.q, b.n = b.q + count, b.n + 1
+          if not mine and (not b.lo or unit < b.lo) then b.lo = unit end
+        end
         if not mine then
-          if not b.lo or unit < b.lo then b.lo = unit end
-          local d = S.dealOf(id, unit, count)
+          local d = S.dealOf(key, unit, count)
           if d then table.insert(deals, d) end
         end
       end
@@ -121,7 +140,7 @@ end
 function S.store(by, deals, full)
   local t, n = NS.now(), 0
   for id, b in pairs(by) do
-    NS.P.add(id, full and NS.P.market(b.list) or nil, b.lo, b.q, b.n, full, t)
+    NS.P.add(id, full and NS.P.market(b.list) or nil, b.lo, b.q, b.n, full, t, b.link)
     n = n + 1
   end
   if full then
@@ -162,8 +181,8 @@ local function quickMore()
   if NS.V(AH("HasFullBrowseResults")) or not AH("RequestMoreBrowseResults") then
     local by = {}
     for _, r in ipairs(res) do
-      local id = r.itemKey and r.itemKey.itemID
-      if type(id) == "number" and type(r.minPrice) == "number" then
+      local id = r.itemKey and NS.keyOf(r.itemKey)
+      if id ~= nil and type(r.minPrice) == "number" then
         local b = by[id]
         if not b then by[id] = {lo = r.minPrice, q = r.totalQuantity or 0, n = nil}
         else b.lo = math.min(b.lo, r.minPrice); b.q = b.q + (r.totalQuantity or 0) end
@@ -209,7 +228,7 @@ local function answer(id, read)
       if not out.mine or r.u < out.mine then out.mine = r.u end
     elseif not out.lowest or r.u < out.lowest then out.lowest = r.u end
   end
-  if out.lowest then NS.P.saw(id, out.lowest, out.q) end
+  if out.lowest then NS.P.saw(NS.keyOf(p.key) or id, out.lowest, out.q) end
   if p.cb then pcall(p.cb, out) end
   NS.emit("LG_SEARCH", id, out)
 end

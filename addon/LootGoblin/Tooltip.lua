@@ -9,13 +9,16 @@ NS.tip = T
 -- the lines for an item: {{left, right}, ...}; count = how many (a stack), for the Shift line
 function T.lines(id, count)
   local cfg = NS.cfg().tip
-  local i = NS.P.info(id)
+  -- (1.2.0) a suffix variant with no price of its own shows every variant's, and says so
+  local key = NS.P.keyFor(id) or id
+  local any = key ~= id
+  local i = NS.P.info(key)
   local out = {}
   local vendor = select(4, NS.item(id)) or 0
   if cfg.value and i.value then
     local right = NS.money(i.value)
     if count and count > 1 and IsShiftKeyDown and IsShiftKeyDown() then right = right .. NS.C.grey .. "  x" .. count .. " = |r" .. NS.money(i.value * count) end
-    table.insert(out, {"Goblin value", right})
+    table.insert(out, {any and "Goblin value (any suffix)" or "Goblin value", right})
   end
   if cfg.low and i.lo then table.insert(out, {"Lowest now", NS.money(i.lo) .. NS.C.grey .. "  " .. NS.ago(i.seen) .. "|r"}) end
   if cfg.listed and i.q then
@@ -24,7 +27,7 @@ function T.lines(id, count)
   if cfg.trend and i.trend then table.insert(out, {"Trend", NS.ui.pct(i.trend) .. NS.C.grey .. " this week|r"}) end
   if cfg.vendor and vendor > 0 then table.insert(out, {"Vendor", NS.money(vendor)}) end
   if cfg.sales then
-    local sold, avg, expired = NS.ledger.itemStats(id)
+    local sold, avg, expired = NS.ledger.itemStats(NS.baseId(id))
     if sold > 0 or expired > 0 then
       table.insert(out, {"Your sales", string.format("%d sold%s%s", sold, avg and (", " .. NS.money(avg, true) .. " each") or "",
         expired > 0 and (", " .. expired .. " back unsold") or "")})
@@ -60,7 +63,9 @@ function T.hook()
       if tt ~= GameTooltip and tt ~= ItemRefTooltip then return end
       local id = data and data.id
       if NS.issecret(id) then return end
-      T.add(tt, id, stackOf(tt))
+      local link = data.hyperlink
+      if not (type(link) == "string" and not NS.issecret(link)) and tt.GetItem then link = select(2, tt:GetItem()) end
+      T.add(tt, (type(link) == "string" and NS.keyOf(link)) or id, stackOf(tt))
     end)
     T.hooked = "data"
   else
@@ -68,7 +73,7 @@ function T.hook()
       if tt and tt.HookScript then
         tt:HookScript("OnTooltipSetItem", function(self)
           local _, link = self:GetItem()
-          T.add(self, NS.idOf(link), stackOf(self))
+          T.add(self, NS.keyOf(link), stackOf(self))
         end)
       end
     end

@@ -91,17 +91,19 @@ function SL.bagItems()
           ok = (loc and NS.V(valid, loc, false)) and true or false
         end
         if ok then
-          local r = by[i.itemID]
+          local key = NS.keyOf(i.hyperlink) or i.itemID
+          local r = by[key]
           if not r then
-            r = {id = i.itemID, count = 0, bag = bag, slot = slot, link = i.hyperlink, q = i.quality}
-            by[i.itemID] = r; table.insert(out, r)
+            r = {id = i.itemID, key = key, count = 0, bag = bag, slot = slot, link = i.hyperlink, q = i.quality}
+            by[key] = r; table.insert(out, r)
+            if type(key) == "string" then local it = NS.P.item(key, true); it.link = it.link or i.hyperlink end
           end
           r.count = r.count + (i.stackCount or 1)
         end
       end
     end
   end
-  for _, r in ipairs(out) do r.v = NS.P.value(r.id); r.price = SL.suggest(r.id, r.live) end
+  for _, r in ipairs(out) do r.v = NS.P.value(r.key); r.price = SL.suggest(r.key, r.live) end
   table.sort(out, function(a, b) return (a.v or a.price or 0) * a.count > (b.v or b.price or 0) * b.count end)
   return out
 end
@@ -148,9 +150,10 @@ function SL.readOwned()
     if id then
       local q = a.quantity or 1
       local unit = a.buyoutAmount
-      local it = NS.P.item(id)
+      local key = NS.keyOf(a.itemLink) or NS.keyOf(a.itemKey) or id
+      local it = NS.P.item(key) or NS.P.item(id)
       local low = it and it.lo
-      local r = {auctionID = a.auctionID, id = id, q = q, u = unit, low = low, left = a.timeLeftSeconds, sold = a.status == SOLD}
+      local r = {auctionID = a.auctionID, id = id, key = key, q = q, u = unit, low = low, left = a.timeLeftSeconds, sold = a.status == SOLD}
       r.undercut = (not r.sold) and unit and low and low < unit or false
       table.insert(out, r)
     end
@@ -193,7 +196,7 @@ UI.addPage("sell", "Sell", function(pf, K)
   local LW = math.floor(W * 0.56)
   SL.list = K.list(pf, LW, H, {
     {"", 26, function(r) return r.id end, icon = true},
-    {"In your bags", LW - 236, function(r) return UI.nameOf(r.id) end},
+    {"In your bags", LW - 236, function(r) return UI.nameOf(r.key) end},
     {"Qty", 40, function(r) return tostring(r.count) end, right = true},
     {"Posts at", 84, function(r) return r.price and NS.money(r.price) or (NS.C.grey .. "-|r") end, right = true},
     {"Value", 84, function(r) return NS.money(r.v) end, right = true},
@@ -248,7 +251,7 @@ function SL.refresh()
   SL.list:SetData(rows, NS.ahOpen and "Nothing in your bags can go to the auction house." or "Nothing to sell in your bags (open the auction house to post).")
   -- keep the same item picked (with its live check); when it's gone (all posted), pick the first
   local keep
-  for _, r in ipairs(rows) do if SL.sel and r.id == SL.sel.id then keep = r end end
+  for _, r in ipairs(rows) do if SL.sel and r.key == SL.sel.key then keep = r end end
   if keep then
     keep.live, keep.checking = SL.sel.live, SL.sel.checking
     SL.sel = keep
@@ -285,13 +288,13 @@ function SL.show(reprice)
   end
   local name, _, q, _, icon = NS.item(r.id)
   SL.icon:SetTexture(icon)
-  SL.name:SetText(NS.qhex(q) .. name .. "|r")
+  SL.name:SetText(UI.nameOf(r.key))
   SL.have:SetText(r.count .. " in your bags")
   local live = r.live or nil
-  local price, why, parts = SL.suggest(r.id, r.live)
+  local price, why, parts = SL.suggest(r.key, r.live)
   r.price = price
   SL.lines.value:SetText(NS.money(parts.value))
-  local it = NS.P.item(r.id)
+  local it = NS.P.item(r.key)
   local lowTxt = r.checking and "checking..." or (live and (NS.money(live) .. "  " .. NS.C.grey .. "live|r"))
     or (r.live == false and "nobody else") or (parts.low and (NS.money(parts.low) .. "  " .. NS.C.grey .. NS.ago(it and it.seen) .. "|r")) or "not seen"
   SL.lines.low:SetText(lowTxt)
@@ -334,7 +337,7 @@ UI.addPage("auctions", "My auctions", function(pf, K)
   rf:SetScript("OnClick", function() if not SL.queryOwned() then NS.say("open the auction house first") end end)
   SL.ownList = K.list(pf, W, H - 94, {
     {"", 26, function(r) return r.id end, icon = true},
-    {"Item", W - 556, function(r) return UI.nameOf(r.id) end},
+    {"Item", W - 556, function(r) return UI.nameOf(r.key) end},
     {"Qty", 40, function(r) return tostring(r.q) end, right = true},
     {"Yours each", 96, function(r) return NS.money(r.u) end, right = true},
     {"Lowest other", 100, function(r) return NS.money(r.low) end, right = true},

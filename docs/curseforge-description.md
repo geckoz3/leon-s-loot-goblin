@@ -8,12 +8,16 @@ with the same look.
 - **Full scan** of the whole auction house, as often as the game allows, without freezing your game.
 - **Goblin value** on every tooltip: what an item really sells around, from your scans over the last 14 days. One
   bargain stack or a wall of overpriced ones can't fool it.
-- **Deals**: bargains under value, and items a vendor pays more for than they cost.
+- **Deals**: bargains under value or under their disenchant worth, and items a vendor pays more for. Buy them right
+  there: Buy checks the price now, Confirm buys.
+- **Database**: search 33,000 items, with a 30-day price history and what each disenchants into.
+- **Random-suffix gear** priced per suffix: "of the Monkey" and "of the Eagle" each have their own price.
 - **Sell**: posts your bags at the right price, one click per item. It checks the market live, undercuts the lowest
-  seller and never goes under your floor.
+  seller and never goes under your floor. Save a rule for any item: a fixed price, or never under a price.
 - **My auctions**: see who undercut you and take those back one click at a time.
 - **Ledger**: what you sold, bought, posted and what came back, from the auction house's mail.
-- Your theme's colour through the window: the same 20 themes as Leon's Academy.
+- Your theme's colour through the window: the same 20 themes as Leon's Academy, with rounded or square edges.
+- Works with Leon's Academy: its gold and dungeon trackers count your loot at Loot Goblin's prices.
 
 ## Getting started
 

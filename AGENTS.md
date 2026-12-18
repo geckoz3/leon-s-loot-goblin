@@ -30,7 +30,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   ported from Leon's Academy's `UI.lua`, and the themes (`NS.THEMES`, the same 20; Undermine first, the default).
 - `UI.lua` (`NS.ui`): the window, header, status line, sidebar, and the Overview, Deals, Ledger, Guide and Settings
   pages. Pages register with `UI.addPage(key, name, build, refresh, after)`; `Sell.lua` adds Sell and My auctions.
-- `Sell.lua` (`NS.sell`): bag items, the posting price (`SL.suggest`), posting, your auctions and cancelling.
+- `Sell.lua` (`NS.sell`): bag items, the posting price (`SL.suggest`), per-item rules (`SL.rule`, `realm.rules`),
+  posting, your auctions and cancelling.
 - `Tooltip.lua` (`NS.tip`): the tooltip lines. `Guide.lua`: `NS.GUIDE`. `SelfCheck.lua`: `/goblin selftest`.
 
 ## Rules that bite
@@ -40,11 +41,18 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   one is really needed. Fonts and Media are already in (copied from Leon's Academy at 1.0.0) so looks never need one.
 - **Posting, buying and cancelling only work from a click** (the game calls them protected). Call them straight from
   an `OnClick`, one action per click; never from a timer, an event or a loop.
+- **Buying is two clicks** (`NS.buy`, Scan.lua): Buy asks the price now (`StartCommoditiesPurchase` for stackable
+  goods, a live search for gear), Confirm spends it (`ConfirmCommoditiesPurchase` / `PlaceBid`). Never buy on one
+  click from a scan's price: scans go stale, and the player sees the total before gold leaves.
+- **Price keys** (`NS.keyOf`): a number for most items, `"id:suffix"` for random-suffix gear (also counted under the
+  plain id). Anything that reads or writes prices takes a key, never `itemID` alone; `NS.item` and `NS.baseId` accept keys.
 - **The full scan is allowed once every 15 minutes** (`S.FULL_WAIT`). The button greys out with the countdown.
 - **Every game call goes through `NS.V`** (pcall, and hidden "secret" values count as nil) and checks the function
   exists (`NS.api`). Forever is a modern client with its own API differences: an unknown is a guess until the
   self-check or a screenshot confirms it; note it in `docs/research/forever-auction-house.md`.
-- Media corner sizes are 4, 8 and 12 only (`SK.snap`); a test fails on any other picture.
+- Media corner sizes are 4, 8 and 12 only (`SK.snap`); a test fails on any other picture. Square edges
+  (`cfg.edges`, `SK.square`) draw flat fills and `SK.lines` outlines instead: anything new must look right in both.
+- Leon's Academy reads prices through `LootGoblin.API.v1`: keep its three calls' names and answers, or version a v2.
 - Lua 5.1 limits: 200 locals and 60 upvalues per function. Keep state in tables (`UI.*`, `SL.*`), not new locals.
 - Never write to another addon's frames or saved data, and don't name other addons in the addon's own screens.
 - Prices are ours: the repo keeps no other tool's numbers or data, and the addon sends nothing anywhere.

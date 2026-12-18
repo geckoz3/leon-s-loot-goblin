@@ -11,17 +11,19 @@ Soft Slate look and themes from [Leon's Academy](https://github.com/geckoz3/bulw
 | Page | What it's for |
 |---|---|
 | Overview | This auction house: items priced, last scans, the week's movers, the last 7 days from the Ledger |
-| Deals | Listings under your deal line of their Goblin value, and vendor flips; Find searches for them in the Buy tab |
-| Sell | Your bags with the price each would post at; live check; Post, then the next item |
+| Deals | Under your deal line of Goblin value or disenchant worth, and vendor flips; Buy, then Confirm |
+| Sell | Your bags with the price each would post at; live check; per-item rules; Post, then the next item |
 | My auctions | Your auctions, undercut ones first; Cancel next undercut |
 | Ledger | Sold, bought, posted, cancelled and expired, from the auction house's mail and your posts |
+| Database | Search 33,000 items: Goblin value, 30-day price history, disenchant results and worth, your sales |
 | Guide | Every feature in a line or two |
-| Settings | Undercut, floor, deal line, duration, whole silver, tooltip lines, theme |
+| Settings | Undercut, floor, deal line, duration, whole silver, tooltip lines, theme, Rounded or Square edges |
 
 ## Develop
 
 - Read `AGENTS.md` (how the code is laid out, the rules that bite, shipping) and `GLOSSARY.md`.
 - Tests: `pip install lupa`, then `python tests/test_addon.py` (must end with `all passed`).
+- Item data: `tools/build_data.py` (the `rebuild-data` skill). Leon's Academy reads prices through `LootGoblin.API.v1`.
 - In game: `/goblin selftest`, `/reload`, then `python tools/read_selfcheck.py`.
 - Ship: every change is a pull request (`.claude/skills/ship-addon/SKILL.md`, `tools/ship.py`).
 - Release: a pull request that writes the version to `docs/release.txt` (`.github/workflows/release.yml`).

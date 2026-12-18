@@ -60,18 +60,23 @@ function SL.suggest(id, live)
   -- live: the lowest other seller now (false: nobody else is selling); nil: use the last scan
   local low
   if live == false then low = nil elseif live then low = live else low = it and it.lo end
+  -- (2.0.1) a Goblin value over 3 times what it's selling for now is wrong (a bad scan) or stale: it neither sets the
+  -- floor nor holds the price; the market leads
+  local doubt = v and low and v > low * 3
+  if doubt then v = nil end
   local vendor = select(4, NS.item(id)) or 0
   local floor = math.max(v and math.floor(v * cfg.floorPct / 100) or 0, math.ceil(vendor / (1 - NS.P.CUT)))
   if rule and rule.mode == "min" and rule.price then floor = math.max(floor, rule.price) end
-  local parts = {low = low, value = v, vendor = vendor, floor = floor}
+  local parts = {low = low, value = v or NS.P.value(id), vendor = vendor, floor = floor}
   local p, why
   if low then
     local u = cfg.undercut
     if u == "match" then p = low
     elseif u == "pct1" then p = low * 0.99
     elseif u == "pct5" then p = low * 0.95
-    else p = low - 100 end
-    why = "under the lowest"
+    elseif u == "silver" then p = low - 100
+    else p = low - 1 end
+    why = doubt and "under the lowest (the Goblin value is far above the market, so it's ignored)" or "under the lowest"
     if p < floor and rule and rule.mode == "min" then p, why = floor, "your rule: never under " .. NS.money(rule.price, true)
     elseif p < floor then
       if v then p, why = v, "lowest is under your floor: waiting at value" else p, why = floor, "at your floor" end

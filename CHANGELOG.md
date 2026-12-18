@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.1 (2026-12-18)
+- **Fixed:** stackable goods could get a Goblin value many times too high (Stormwind Brie at 5g 6s when it sells for
+  12s), so Sell held them at that price. The full scan reported some listings' whole-stack price with a quantity of
+  1 (`GetReplicateItemInfo` in `S.readReplicate`), so a stack's price was taken as one item's. Now each full scan is
+  followed by a check: a quick scan reads every item's real lowest price each, and any stackable item whose scan price
+  came out over twice that gets its price corrected from the check. Chat says how many were corrected. Deals from
+  those wrong prices are dropped.
+- **Fixed:** Sell trusted a wrong Goblin value. A Goblin value over 3 times what an item sells for now is now ignored:
+  it neither sets your floor nor holds the price, and Sell follows the market and says so.
+- **Undercut 1 copper** is the new default (Forever's auction house takes copper prices, like 11s 88c), and **Prices
+  in whole silver** is off by default. If you had the old defaults (1 silver, whole silver), you're moved to the new
+  ones once; a setting you changed yourself stays.
+- **Self-check:** a new line reports what the full scan gives for stackable goods' quantities, from a sample of the
+  last full scan, so we can see exactly what Forever's client reports.
+
 ## 2.0.0 (2026-12-18)
 Loot Goblin takes over the auction house window.
 - **Take over:** opening the auction house now opens Loot Goblin in place of the game's window, on the new Browse

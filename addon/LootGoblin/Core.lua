@@ -137,10 +137,10 @@ NS.DEFAULTS = {
   tip = {value = true, low = true, listed = true, trend = true, vendor = true, disenchant = true, sales = true},
   dealPct = 70,      -- a listing is a deal at or under this percent of its Goblin value
   dealMin = 5000,    -- and when it makes at least this much (copper) after the auction house's cut
-  undercut = "silver", -- "silver" (1 silver under), "pct1", "pct5" or "match"
+  undercut = "copper", -- "copper" (1 copper under), "silver" (1 silver under), "pct1", "pct5" or "match"
   floorPct = 80,     -- never post under this percent of Goblin value (or under what a vendor pays)
   duration = 2,      -- 1 = 12 h, 2 = 24 h, 3 = 48 h
-  roundSilver = true, -- prices in whole silver
+  roundSilver = false, -- prices in whole silver (Forever's auction house takes copper)
   withAH = true,     -- the window opens beside the auction house
 }
 local function fill(t, d)
@@ -156,6 +156,13 @@ function NS.DB()
   local d = LootGoblinDB
   if not d.v then d.v = 1 end
   if type(d.cfg) ~= "table" then d.cfg = {} end
+  -- (2.0.1) Forever's auction house takes copper: the 1.x defaults (1 silver under, whole silver) become 1 copper
+  -- under and exact prices, once, for players who never changed them
+  if not d.cfg.v2 then
+    if d.cfg.undercut == nil or d.cfg.undercut == "silver" then d.cfg.undercut = "copper" end
+    if d.cfg.roundSilver == nil or d.cfg.roundSilver == true then d.cfg.roundSilver = false end
+    d.cfg.v2 = true
+  end
   fill(d.cfg, NS.DEFAULTS)
   if type(d.realms) ~= "table" then d.realms = {} end
   return d

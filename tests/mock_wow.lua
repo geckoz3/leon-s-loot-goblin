@@ -58,6 +58,7 @@ __items = {
   [7910] = {"Star Ruby", 2, 1000, true},
   [9999] = {"Test Blade", 2, 5000, false, "INVTYPE_WEAPON"},
   [15000] = {"Bandit Cinch", 2, 900, false, "INVTYPE_WAIST"},  -- random suffix gear
+  [4306] = {"Silk Cloth", 1, 150, true},  -- listed with a quantity of 1 at a stack's price (2.0.1)
   [914] = {"Large Ogre Chain Armor", 2, 2669, false, "INVTYPE_CHEST"},  -- disenchants into Soul Dust
 }
 __suffix = {[1019] = " of the Monkey", [1020] = " of the Eagle", [1021] = " of the Bear"}
@@ -98,6 +99,7 @@ __listings = {
   {9999, 1, 250000, "Brann"},
   {15000, 1, 50000, "Kal", 1019}, {15000, 1, 52000, "Mira", 1019},   -- of the Monkey: about 5g
   {15000, 1, 12000, "Sella", 1020},                                  -- of the Eagle: 1g 20s
+  {4306, 1, 2000, "Baler"}, {4306, 1, 2100, "Baler"}, {4306, 1, 2200, "Kal"},  -- Silk Cloth: stacks of 20 read as 1
 }
 __posts, __cancels, __searches, __replicates = {}, {}, {}, 0
 __browseFull = false
@@ -118,7 +120,8 @@ C_AuctionHouse = {
   GetReplicateItemLink = function(i) local l = __listings[i + 1]; return l and link(l[1], l[5]) end,
   SendBrowseQuery = function(q) __lastQuery = q; __browseFull = false; __fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end,
   GetBrowseResults = function()
-    local r = {{itemKey = {itemID = 14047}, minPrice = 9000, totalQuantity = 110}, {itemKey = {itemID = 12359}, minPrice = 5000, totalQuantity = 40}}
+    local r = {{itemKey = {itemID = 14047}, minPrice = 9000, totalQuantity = 110}, {itemKey = {itemID = 12359}, minPrice = 5000, totalQuantity = 40},
+      {itemKey = {itemID = 4306}, minPrice = 100, totalQuantity = 60}}
     if __browseFull then table.insert(r, {itemKey = {itemID = 7910}, minPrice = 70000, totalQuantity = 3}); table.insert(r, {itemKey = {itemID = 9999}, minPrice = 240000, totalQuantity = 1}) end
     return r
   end,

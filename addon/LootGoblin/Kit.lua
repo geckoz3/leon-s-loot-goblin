@@ -812,7 +812,7 @@ function NS.makeKit()
         r.row = row
         if row then
           r:Show()
-          r.sel:SetShown(row == self.selected)
+          r.sel:SetShown(row == self.selected or (self.chosen and self.chosen(row)) or false)
           for k, c in ipairs(self.cols) do
             local cell = r.cells[k]
             if c.icon then cell:SetTexture(select(5, NS.item(c[3](row))))

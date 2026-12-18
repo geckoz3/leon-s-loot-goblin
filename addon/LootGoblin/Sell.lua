@@ -480,25 +480,74 @@ function BR.loadMore()
 end
 -- a result's live listings
 function BR.select(row)
-  BR.pick, BR.listings, BR.sel = row, {}, nil
+  BR.pick, BR.listings, BR.sel, BR.sels = row, {}, nil, {}
   if NS.buy.state then NS.buy.reset() end
   if not row then NS.emit("LG_BROWSE"); return end
   BR.loading = true
   local ok = NS.scan.search(row.itemKey, function(out)
     if BR.pick ~= row then return end
     BR.loading, BR.listings, BR.commodity = false, out.rows, out.commodity and true or false
-    BR.sel = nil
-    for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; break end end
+    BR.sel, BR.sels = nil, {}
+    for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; BR.sels = {l}; break end end
     if BR.qtyBox and BR.commodity then BR.qtyBox:SetText(tostring(BR.sel and BR.sel.q or 1)) end
     NS.emit("LG_BROWSE")
   end)
   if not ok then BR.loading = false end
   NS.emit("LG_BROWSE")
 end
+-- (2.6.0) picking listings: a click picks one; Shift-click picks every listing from the cheapest to that one;
+-- Ctrl-click adds or removes one. Your own listings can't be picked.
+function BR.isPicked(l)
+  for _, x in ipairs(BR.sels or {}) do if x == l then return true end end
+  return false
+end
+function BR.click(l)
+  if not l or l.mine then return end
+  local shift = IsShiftKeyDown and IsShiftKeyDown()
+  local ctrl = IsControlKeyDown and IsControlKeyDown()
+  if shift then
+    local out = {}
+    for _, x in ipairs(BR.listings) do
+      if not x.mine then table.insert(out, x) end
+      if x == l then break end
+    end
+    BR.sels = out
+  elseif ctrl then
+    local out, had = {}, false
+    for _, x in ipairs(BR.listings) do
+      if x == l then had = BR.isPicked(x) end
+      if (x == l and not BR.isPicked(x)) or (x ~= l and BR.isPicked(x)) then table.insert(out, x) end
+    end
+    if #out == 0 then out = {l} end
+    BR.sels = out
+  else
+    BR.sels = {l}
+  end
+  BR.sel = BR.sels[1]
+  if BR.commodity and BR.qtyBox then
+    local n = 0
+    for _, x in ipairs(BR.sels) do n = n + (x.q or 1) end
+    BR.qtyBox:SetText(tostring(n))
+  end
+  if NS.buy.state then NS.buy.reset() end
+  BR.refresh()
+end
 -- the purchase the Buy button makes for what's picked
 function BR.deal()
   local row, l = BR.pick, BR.sel
   if not (row and l) then return nil end
+  if not BR.commodity and BR.sels and #BR.sels > 1 then
+    local ids = {}
+    for _, x in ipairs(BR.sels) do table.insert(ids, tostring(x.auctionID)) end
+    local sig = table.concat(ids, ",")
+    if BR.cur and BR.cur.sig == sig then return BR.cur end
+    local queue, sum = {}, 0
+    for _, x in ipairs(BR.sels) do
+      if x.auctionID and x.buyout then table.insert(queue, {auctionID = x.auctionID, buyout = x.buyout, u = x.u, q = x.q or 1}); sum = sum + x.buyout end
+    end
+    BR.cur = {id = row.key, u = l.u, q = #queue, queue = queue, sum = sum, sig = sig, commodity = false}
+    return BR.cur
+  end
   if BR.commodity then
     local q = tonumber(BR.qtyBox and BR.qtyBox:GetText() or "") or l.q
     if BR.cur and BR.cur.id == row.id and BR.cur.q == q and BR.cur.commodity then return BR.cur end
@@ -566,7 +615,8 @@ UI.addPage("browse", "Browse", function(pf, K)
     {"Each", 100, function(l) return NS.money(l.u) end, right = true},
     {"Qty", 56, function(l) return tostring(l.q or 1) end, right = true},
     {"", 110, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
-  }, 22, function(l) if not l.mine then BR.sel = l; if NS.buy.state then NS.buy.reset() end; BR.refresh() end end)
+  }, 22, function(l) BR.click(l) end)
+  BR.lst.chosen = function(l) return BR.isPicked(l) end
   BR.lst:SetPoint("TOPLEFT", 8, -50)
   local ql = K.label(P, "How many"); ql:SetPoint("BOTTOMLEFT", 12, 98)
   local qh = CreateFrame("Frame", nil, P); qh:SetSize(80, 26); qh:SetPoint("BOTTOMLEFT", 12, 68)
@@ -581,7 +631,7 @@ UI.addPage("browse", "Browse", function(pf, K)
   BR.buyText = K.text(P, 11, C.text); BR.buyText:SetPoint("BOTTOMLEFT", 104, 74); BR.buyText:SetWidth(LW - 116); BR.buyText:SetWordWrap(true)
   BR.buyBtn = K.button(P, "Buy", LW - 24 - 96, 30, true)
   BR.buyBtn:SetPoint("BOTTOMLEFT", 12, 14)
-  BR.buyBtn.tip = "First click shows the total; the second buys. The game only buys on a click."
+  BR.buyBtn.tip = "First click shows the total; the second buys. The game only buys on a click: several auctions take one Confirm each. Shift-click a listing to pick every one up to it, Ctrl-click to add one."
   BR.buyBtn:SetScript("OnClick", function()
     local d, st = BR.deal(), NS.buy.state
     local ok, why
@@ -603,7 +653,7 @@ function BR.refresh()
   BR.go:SetUsable(NS.ahOpen, "open the auction house first")
   BR.moreBtn:SetUsable(NS.ahOpen and #BR.results > 0 and not BR.full, BR.full and "that's every result" or "search first")
   local row = BR.pick
-  BR.lst.selected = BR.sel
+  BR.lst.selected = nil
   BR.lst:SetData(BR.listings, row and (BR.loading and "Looking up its listings..." or "None listed now.") or "")
   local sq = BR.commodity and row ~= nil
   BR.qtyBox:SetShown(sq); BR.qtyLabel:SetShown(sq); BR.qtyHolder:SetShown(sq)
@@ -620,8 +670,12 @@ function BR.refresh()
   if not d then
     BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "nothing to buy: only your own are up"); BR.cancel:SetUsable(false)
   elseif not st then
-    BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u)))
-    BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(false)
+    if d.queue then BR.buyText:SetText(string.format("%d auctions, %s in all", #d.queue, NS.money(d.sum)))
+    else BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u))) end
+    BR.buyBtn:SetLabel(d.queue and ("Buy " .. #d.queue) or "Buy"); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(false)
+  elseif st.step == "confirm" and st.queue then
+    BR.buyText:SetText(string.format("%d of %d: %s%s", st.i, #st.queue, NS.money(st.total), st.i > 1 and (NS.C.grey .. "  (" .. NS.money(st.spent) .. " spent)|r") or ""))
+    BR.buyBtn:SetLabel(string.format("Confirm %d of %d", st.i, #st.queue)); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(true)
   elseif st.step == "check" then
     BR.buyText:SetText(NS.C.grey .. "checking the price...|r"); BR.buyBtn:SetLabel("Checking..."); BR.buyBtn:SetUsable(false, "waiting for the auction house"); BR.cancel:SetUsable(true)
   elseif st.step == "confirm" then

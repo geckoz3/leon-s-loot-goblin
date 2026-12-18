@@ -28,6 +28,7 @@ NS.GUIDE = {
     {"Results", "Each item's lowest price, how many are up, and that price as a share of its Goblin value."},
     {"Listings", "Pick an item for its listings now, cheapest first; yours are marked."},
     {"Buy", "Stackable goods: type how many, Buy shows the exact total, Confirm buys. Gear: pick an auction, Buy, Confirm."},
+    {"Several at once", "Shift-click a listing to pick every one from the cheapest up to it; Ctrl-click adds or removes one. Stackable goods buy all of them in one go; gear takes one Confirm click per auction (the game buys one per click)."},
   }},
   {"Overview", "The state of this auction house.", {
     {"This auction house", "Your realm and faction, how many items have a price, and when you last scanned."},

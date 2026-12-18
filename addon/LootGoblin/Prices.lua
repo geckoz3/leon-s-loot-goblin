@@ -1,13 +1,11 @@
 -- Leon's Loot Goblin: the price engine. Scans (Scan.lua) hand it what was listed; it keeps one record per item per day
 -- and works out the Goblin value: the price an item really sells around, not the one cheap listing of the moment.
 --
--- A day's market price: first, listings under half or over three times the median price (by quantity) are set aside:
--- the cheap ones are deals or mistakes, the dear ones wishful. From the rest, the cheapest 15% of everything listed,
--- and up to 30% while each next price is no more than 20% above the one before (so a wall of overpriced stacks can't
--- pull it up). Prices more than 1.5 standard deviations above that group's average are dropped, and the rest are
--- averaged, weighted by how many were listed.
+-- (2.0.2) A day's market price is that day's lowest normal price: the cheapest listing by other sellers, setting aside
+-- listings under half the median price (deals and mistakes). Your own auctions don't count. One scan a day: that
+-- scan's lowest; more: their average.
 -- The Goblin value is the weighted median of the last 14 days' market prices; each day back counts 0.8 times the
--- day after it. A median, so one strange day doesn't move it.
+-- day after it. With one day of scans it's exactly that day's price.
 local _, NS = ...
 NS = NS or {}
 local P = {SPAN = 14, KEEP = 30, DECAY = 0.8, CUT = 0.05}
@@ -17,42 +15,27 @@ NS.P = P
 -- list: {{unit price, quantity}, ...} in any order. Returns the market price (copper) or nil for an empty list.
 function P.market(list)
   if type(list) ~= "table" or #list == 0 then return nil end
-  local rows = {}
+  local rows, others = {}, {}
   local total = 0
   for _, r in ipairs(list) do
     local u, q = tonumber(r[1]), tonumber(r[2]) or 1
-    if u and u > 0 and q > 0 then table.insert(rows, {u, q}); total = total + q end
+    if u and u > 0 and q > 0 then
+      table.insert(rows, {u, q})
+      if not r[3] then table.insert(others, {u, q}) end
+    end
   end
+  -- (2.0.2) your own auctions don't set the price, unless they're all there is
+  if #others > 0 then rows = others end
+  for _, r in ipairs(rows) do total = total + r[2] end
   if total == 0 then return nil end
   table.sort(rows, function(a, b) return a[1] < b[1] end)
-  -- the median by quantity, then set aside what's far from it
+  -- the median by quantity; listings under half of it are deals or mistakes and are set aside
   local med, acc = rows[#rows][1], 0
   for _, r in ipairs(rows) do acc = acc + r[2]; if acc >= total / 2 then med = r[1]; break end end
-  local kept, kq = {}, 0
   for _, r in ipairs(rows) do
-    if r[1] >= med * 0.5 and r[1] <= med * 3 then table.insert(kept, r); kq = kq + r[2] end
+    if r[1] >= med * 0.5 then return r[1] end
   end
-  if kq > 0 then rows, total = kept, kq end
-  local pick, n = {}, 0
-  for i, r in ipairs(rows) do
-    local prev = rows[i - 1]
-    if n >= total * 0.15 then
-      if n >= total * 0.30 or (prev and r[1] > prev[1] * 1.2) then break end
-    end
-    table.insert(pick, r); n = n + r[2]
-  end
-  local sum, cnt = 0, 0
-  for _, r in ipairs(pick) do sum = sum + r[1] * r[2]; cnt = cnt + r[2] end
-  local mean = sum / cnt
-  local var = 0
-  for _, r in ipairs(pick) do var = var + r[2] * (r[1] - mean) ^ 2 end
-  local sd = math.sqrt(var / cnt)
-  local s2, c2 = 0, 0
-  for _, r in ipairs(pick) do
-    if r[1] <= mean + 1.5 * sd then s2 = s2 + r[1] * r[2]; c2 = c2 + r[2] end
-  end
-  if c2 == 0 then return math.floor(mean + 0.5) end
-  return math.floor(s2 / c2 + 0.5)
+  return rows[1][1]
 end
 
 -- ---------------------------------------------------------------- saved records
@@ -187,7 +170,23 @@ function P.movers(max)
   return out
 end
 
-NS.on("LG_LOADED", function() P.prune() end)
+-- (2.0.2) prices saved before 2.0.2 averaged the cheapest 15-30% of listings: each day becomes its lowest price, once
+function P.migrateLowest()
+  local d = NS.DB()
+  if d.marketLowest then return 0 end
+  local n = 0
+  for _, realm in pairs(d.realms or {}) do
+    for _, it in pairs(type(realm) == "table" and realm.items or {}) do
+      for _, r in pairs(type(it) == "table" and it.d or {}) do
+        if type(r) == "table" and type(r[2]) == "number" and r[2] > 0 then r[1] = r[2]; n = n + 1 end
+      end
+    end
+  end
+  d.marketLowest = true
+  P.cache = {}
+  return n
+end
+NS.on("LG_LOADED", function() P.migrateLowest(); P.prune() end)
 
 -- ---------------------------------------------------------------- public API (other addons, read only)
 -- LootGoblin.API.v1.GetPrice(caller, itemID) -> Goblin value in copper, or nil

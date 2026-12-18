@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0 (2026-12-18)
+- **Shift-click an item into a search.** Shift-click an item in your bags, a chat link or a loot window:
+  - With Browse open, it searches for it and opens its listings.
+  - With the Database open, it shows its card.
+  - With Charts open, it charts it.
+  It also works while one of those search boxes has the cursor. With a chat line open, shift-click links into chat
+  as before.
+
 ## 2.3.0 (2026-12-18)
 - **Charts** (new page, under Database): prices over 7, 14, 30 or 90 days. Rest the mouse on a day for its numbers.
   - **An item:** type its name and press Enter. Its lowest and market price each day show as lines, and how many

@@ -22,6 +22,10 @@ function Obj:RegisterEvent(e) self.events = self.events or {}; self.events[e] = 
 local fonts = {}
 _G.__fonts = fonts
 function Obj:CreateFontString() local t = setmetatable({}, Obj); rawset(t, "_p", self); table.insert(fonts, t); return t end
+-- (2.4.0) focus, for edit boxes
+function Obj:SetFocus() rawset(self, "_focus", true) end
+function Obj:ClearFocus() rawset(self, "_focus", false) end
+function Obj:HasFocus() return rawget(self, "_focus") and true or false end
 -- (2.3.0) lines for charts: their two ends are kept
 function Obj:CreateLine() local t = setmetatable({}, Obj); rawset(t, "_p", self); return t end
 function Obj:SetStartPoint(p, x, y) rawset(self, "_a", {x, y}) end

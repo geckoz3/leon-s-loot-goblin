@@ -283,6 +283,23 @@ check("Take over: back to Loot Goblin as the auction house", lua(L, "return NS.u
 lua(L, "AuctionHouseFrame:SetScale(0.9); AuctionHouseFrame:SetAlpha(1); AuctionHouseFrame.scripts.OnShow(AuctionHouseFrame)", ns)
 check("the game re-fitting its window (it shows again) is undone at once", lua(L, "return AuctionHouseFrame:GetScale(), AuctionHouseFrame:GetAlpha()", ns) == (0.001, 0))
 
+# ---------------------------------------------------------------- (2.4.0) shift-click an item into a search
+lua(L, "NS.ui.open('browse'); NS.browse.cat = 1", ns)
+L.execute("ChatEdit_InsertLink(link(4306))")
+check("Shift-click on Browse: searches the item's name and opens its listings", L.eval("__lastQuery.searchString") == "Silk Cloth" and lua(L, "return NS.browse.pick and NS.browse.pick.key", ns) == 4306, (L.eval("__lastQuery.searchString"), lua(L, "return NS.browse.pick and NS.browse.pick.key", ns)))
+L.execute("__chatOpen = true; ChatEdit_InsertLink(link(14047)); __chatOpen = false")
+check("Shift-click with a chat line open links into chat, not the search", L.eval("__chatLinks[1]") is not None and L.eval("__lastQuery.searchString") == "Silk Cloth")
+lua(L, "NS.ui.open('database')", ns)
+L.execute("ChatEdit_InsertLink(link(914))")
+check("Shift-click on the Database: its name in the search, its card shown", lua(L, "return NS.db.sel == 914 and NS.db.box:GetText() == 'Large Ogre Chain Armor' and NS.db.name:GetText():find('Ogre') ~= nil", ns), lua(L, "return NS.db.sel, NS.db.box:GetText()", ns))
+lua(L, "NS.ui.open('settings'); NS.charts.box:SetFocus()", ns)
+L.execute("ChatEdit_InsertLink(link(15000, 1019))")
+check("Shift-click into the Charts box (it has the cursor): charts that suffix variant", lua(L, "return NS.ui.current == 'charts' and NS.charts.key == '15000:1019' and NS.charts.subject == 'item'", ns), lua(L, "return NS.ui.current, NS.charts.key", ns))
+lua(L, "NS.ui.open('settings')", ns)
+L.execute("ChatEdit_InsertLink(link(4306))")
+check("Shift-click on a page without a search does nothing", lua(L, "return NS.ui.current", ns) == "settings")
+lua(L, "NS.charts.key = nil; NS.charts.box:SetText(''); NS.db.sel = nil; NS.db.box:SetText(''); NS.db.dirty = true; NS.browse.pick = nil", ns)
+
 # ---------------------------------------------------------------- (1.4.0) buying from Deals
 lua(L, "NS.ui.dealKind = 'all'; NS.ui.open('deals')", ns)
 lua(L, "for _, d in ipairs(NS.realm().deals) do if d.id == 14047 then NS.ui.dealList.rows[1].scripts.OnClick({row = d}) end end", ns)
@@ -363,6 +380,8 @@ run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass"
 fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
 check("self-check passes at the auction house", run[0] == 0 and fails == "", fails)
 ch = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'charts' then return c.status, c.detail end end", ns)
+lk = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'link' then return c.status, c.detail end end", ns)
+check("self-check: shift-click says what it listens through", lk[0] == "pass" and "ChatEdit_InsertLink" in lk[1], lk)
 check("self-check: charts says how they're drawn and how far history goes", ch[0] == "pass" and "drawn with lines" in ch[1] and "market index" in ch[1], ch)
 L.execute("__fire('AUCTION_HOUSE_CLOSED')")
 check("closing the auction house closes the window it opened", lua(L, "return not NS.ui.frame:IsShown() and not NS.ui.docked", ns))

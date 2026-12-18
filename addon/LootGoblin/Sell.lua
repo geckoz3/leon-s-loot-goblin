@@ -383,7 +383,8 @@ local function priceSort()
   local o = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
   return {{sortOrder = o, reverseSort = false}}
 end
-function BR.search(text)
+-- want: (2.4.0) a price key to open when the results come back (a shift-clicked item)
+function BR.search(text, want)
   if not NS.ahOpen then return false, "open the auction house first" end
   if NS.scan.busy == "quick" then return false, "wait for the quick scan to finish" end
   if not AH("SendBrowseQuery") then return false, "this client has no auction house browse search" end
@@ -391,6 +392,7 @@ function BR.search(text)
   BR.text = text
   if BR.box and BR.box:GetText() ~= text then BR.box:SetText(text) end
   BR.results, BR.listings, BR.pick, BR.waiting, BR.full = {}, {}, nil, true, false
+  BR.want = want
   if NS.buy.state then NS.buy.reset() end
   local c = BR.CATS[BR.cat] and BR.CATS[BR.cat][1]
   NS.V(AH("SendBrowseQuery"), {searchString = text, sorts = priceSort(), filters = {}, itemClassFilters = c and {{classID = c}} or {}})
@@ -409,6 +411,15 @@ function BR.read()
   end
   BR.results, BR.waiting = out, false
   BR.full = NS.V(AH("HasFullBrowseResults")) and true or false
+  -- (2.4.0) a shift-clicked item: open its listings (that suffix first, else the plain item)
+  local want = BR.want
+  BR.want = nil
+  if want ~= nil then
+    local pick
+    for _, r in ipairs(out) do if r.key == want then pick = r; break end end
+    if not pick then for _, r in ipairs(out) do if r.id == NS.baseId(want) then pick = r; break end end end
+    if pick then BR.select(pick); return end
+  end
   NS.emit("LG_BROWSE")
 end
 for _, e in ipairs({"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED"}) do

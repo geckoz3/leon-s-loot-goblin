@@ -204,6 +204,19 @@ add("scanrows", "Full scan quantities for stackable goods", function()
   if r.fixed then detail = detail .. string.format("; last check corrected %d items", r.fixed) end
   return (ones == #s) and "warn" or "pass", detail
 end)
+-- (2.13.0) Sell at counts what sold between two full scans by seller, price and stack size: is the seller there?
+add("sales", "Full scan sellers, for spotting what sold", function()
+  need(NS.P and NS.P.sales, "no sale spotting in this build")
+  local s = LootGoblinCheckDB and LootGoblinCheckDB.replicateSample
+  need(type(s) == "table" and #s > 0, "run a full scan first, then the self-check")
+  local named = 0
+  for _, r in ipairs(s) do if type(r[14]) == "string" and r[14] ~= "" then named = named + 1 end end
+  local r = NS.realm()
+  local detail = string.format("%d of %d sampled listings name their seller", named, #s)
+  if r.salesAt then detail = detail .. string.format("; last comparison of two full scans counted %d sales", r.salesSeen or 0) end
+  if named == 0 then return "warn", detail .. "; without sellers, sales are matched by price and stack size only" end
+  return "pass", detail
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

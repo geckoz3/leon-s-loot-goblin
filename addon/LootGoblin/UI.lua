@@ -336,7 +336,7 @@ UI.addPage("overview", "Overview", function(pf, K)
   local ah = UI.section(pf, K, 0, 0, W, 132, "This auction house")
   UI.ov = {}
   local lines = {"realm", "items", "full", "quick", "deals"}
-  local names = {realm = "Auction house", items = "Items with a Goblin value", full = "Last full scan", quick = "Last scan of any kind", deals = "Deals from the last full scan"}
+  local names = {realm = "Auction house", items = "Items with a price", full = "Last full scan", quick = "Last scan of any kind", deals = "Deals from the last full scan"}
   for i, k in ipairs(lines) do
     local l = K.text(ah, 12, C.mute); l:SetPoint("TOPLEFT", 14, -36 - (i - 1) * 18); l:SetText(names[k])
     local v = K.text(ah, 12, C.text); v:SetPoint("TOPLEFT", 230, -36 - (i - 1) * 18); v:SetWidth(W - 250)
@@ -424,7 +424,7 @@ end, function()
   if not still then UI.dealPick = out[1] end
   UI.dealList.selected = UI.dealPick
   UI.buyShow()
-  UI.dealList:SetData(out, "No deals yet. Run a full scan at the auction house; deals are listings at or under " .. NS.cfg().dealPct .. "% of their Goblin value.")
+  UI.dealList:SetData(out, "No deals yet. Run a full scan at the auction house; deals are listings at or under " .. NS.cfg().dealPct .. "% of their Sell at price.")
 end)
 
 -- the buy bar's text and button for the picked deal and where its purchase stands
@@ -532,8 +532,8 @@ UI.addPage("settings", "Settings", function(pf, K)
   end
   local function seg(opts, key, w) return K.seg(pf, opts, function() return cfg()[key] end, function(v) cfg()[key] = v; UI.refresh() end, w) end
   row(sell, "Undercut", seg({{"copper", "1 copper"}, {"silver", "1 silver"}, {"pct1", "1%"}, {"pct5", "5%"}, {"match", "Match"}}, "undercut", 62), "How far under the lowest other seller a post goes.")
-  row(sell, "Floor", seg({{60, "60%"}, {70, "70%"}, {80, "80%"}, {90, "90%"}}, "floorPct", 60), "Never under this share of Goblin value: under it, posts wait at full value.")
-  row(sell, "Deal line", seg({{50, "50%"}, {60, "60%"}, {70, "70%"}, {80, "80%"}}, "dealPct", 60), "A listing at or under this share of Goblin value is a deal (from the next full scan).")
+  row(sell, "Floor", seg({{60, "60%"}, {70, "70%"}, {80, "80%"}, {90, "90%"}}, "floorPct", 60), "Never under this share of Sell at (what it really sells for): under it, posts wait at your floor.")
+  row(sell, "Deal line", seg({{50, "50%"}, {60, "60%"}, {70, "70%"}, {80, "80%"}}, "dealPct", 60), "A listing at or under this share of Sell at is a deal (from the next full scan).")
   row(sell, "Duration", seg({{1, "12 h"}, {2, "24 h"}, {3, "48 h"}}, "duration", 60))
   local tg = K.toggle(sell, "Prices in whole silver", function() return cfg().roundSilver end, function(v) cfg().roundSilver = v end)
   tg:SetPoint("TOPLEFT", 14, y)
@@ -548,7 +548,7 @@ UI.addPage("settings", "Settings", function(pf, K)
   UI.ahSeg = K.seg(look, {{"own", "Take over", "Loot Goblin is the auction house window."}, {"beside", "Beside it", "The game's window, with Loot Goblin on its right."},
     {"off", "Off", "Only the game's window; /goblin opens Loot Goblin."}}, UI.ahMode, function(v) cfg().ahMode = v end, 84)
   UI.ahSeg:SetPoint("TOPLEFT", 14, y); y = y - 32
-  local tipNames = {{"value", "Goblin value"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
+  local tipNames = {{"value", "Buy at and Sell at"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
     {"vendor", "Vendor price"}, {"disenchant", "Disenchant value"}, {"sales", "Your sales"}}
   local tl = K.label(look, "Tooltip lines"); tl:SetPoint("TOPLEFT", 14, y); y = y - 18
   for _, t in ipairs(tipNames) do

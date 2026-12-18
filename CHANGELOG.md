@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.13.0 (2026-12-18)
+- **Buy at and Sell at, in place of the one Goblin value.** The Goblin value was each day's cheapest normal listing,
+  the middle of 14 days: what sellers ask, not what items sell for. Now every item has two prices:
+  - **Sell at:** what the item really sells for. Each full scan is compared with the one before it, when they're up to
+    4 hours apart: a listing by someone else that's gone, with nothing cheaper left up behind it, most likely sold, and
+    its price counts as a sale. A dear listing that's gone while a cheaper one stays up ran out or was taken back, so it
+    doesn't count. Your own sales from the auction house's mail count too. With 3 sales or more in 14 days, Sell at is
+    the middle of them (bigger stacks and newer days count more). With fewer, it's the asking price, as before.
+  - **Buy at:** the price the item drops to on a cheap day: the low quarter of the last 14 days' prices. Buying at or
+    under it means you bought cheap. It's never above Sell at.
+- **More accurate prices.** Days with more listings count more (up to 5 times), days with only a quick scan count half,
+  and with 3 days or more a day over 3 times (or under a third of) the usual price is set aside as a bad scan.
+- **Rough and old prices are marked.** A price from one day of scans or under 3 listings says **rough**; one whose
+  newest scan is over 3 days old says how old, for example **5 days old**.
+- **Where they show:**
+  - **Tooltips:** a Buy at line and a Sell at line (Sell at says "from 12 sales" when it comes from sales). Settings >
+    Tooltip lines > Buy at and Sell at turns both off. Shift on a stack still shows the stack's worth, at Sell at.
+  - **Browse:** the Value column is the lowest price as a share of Buy at: under 100% is cheaper than it gets on a cheap
+    day. The picked item shows both prices.
+  - **Sell:** posts against Sell at; the Sell at line says whether it rests on sales or days of scans. The bag list's
+    column is Sell at.
+  - **Database:** the item card shows Buy at / Sell at; the list's column is Sell at.
+  - **Deals, Floor and Deal line** now measure against Sell at: a deal is a listing at or under your deal line of what
+    the item really sells for, and your floor is that share of it. `/goblin price` gives both.
+- **Leon's Academy** keeps reading the one price it always has, which is now Sell at, so its gold tracker counts loot
+  at what it really sells for. Two new calls for other addons: `GetBuyPrice` and `GetSellPrice`.
+- **Self-check:** a new "sales" line says whether the full scan names each listing's seller (sales are spotted by
+  seller, price and stack size; without sellers, by price and stack size only).
+- Open questions: spotting sales needs two full scans up to 4 hours apart, and it relies on the full scan naming the
+  seller, which isn't confirmed on Forever yet. Run `/goblin selftest` after two full scans and look at the "sales"
+  line.
+
 ## 2.12.0 (2026-12-18)
 - **Refresh on Browse.** Two new buttons bring prices and counts up to date without a scan:
   - **Refresh beside More results** runs the same search again: the same words, category and qualities, and as many

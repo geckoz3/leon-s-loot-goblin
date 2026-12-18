@@ -14,6 +14,11 @@ function L.add(kind, id, name, q, total, fee, who, t)
   local list = NS.realm().ledger
   table.insert(list, {t = t or NS.now(), kind = kind, id = id, name = name, q = q or 1, total = total or 0, fee = fee or 0, who = who})
   while #list > L.MAX do table.remove(list, 1) end
+  -- (2.13.0) your own sales count towards Sell at (what the item really sells for)
+  q = tonumber(q) or 1
+  if kind == "sold" and type(id) == "number" and q > 0 and (tonumber(total) or 0) > 0 and NS.P and NS.P.sale then
+    NS.P.sale(id, total / q, q, t)
+  end
   NS.emit("LG_LEDGER")
 end
 

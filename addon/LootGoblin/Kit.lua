@@ -730,11 +730,13 @@ function NS.makeKit()
 
   -- a list of rows that scrolls with the mouse wheel. cols: {{title, width, get(row) -> text, right = true,
   -- icon = true (get returns an item id), button = "label" with click(row)}}. onClick(row) for the whole row.
-  function K.list(parent, w, h, cols, rowH, onClick)
+  -- (2.10.0) onSort(key): columns with sort = key get a clickable title; L.sortKey and L.sortDesc mark the one in use
+  function K.list(parent, w, h, cols, rowH, onClick, onSort)
     rowH = rowH or 22
     local L = K.card(parent, w, h, C.deep)
     L.cols, L.data, L.off = cols, {}, 0
     L.n = math.max(1, math.floor((h - 30) / rowH))
+    L.heads = {}
     local x = 10
     for _, c in ipairs(cols) do
       c.x = x
@@ -742,6 +744,14 @@ function NS.makeKit()
         local hd = K.label(L, c[1])
         hd:SetPoint("TOPLEFT", x, -9)
         if c.right then hd:SetWidth(c[2] - 6); hd:SetJustifyH("RIGHT") end
+        if c.sort and onSort then
+          local b = CreateFrame("Button", nil, L)
+          b:SetPoint("TOPLEFT", x - 4, -4); b:SetSize(c[2], 20)
+          b:SetScript("OnClick", function() onSort(c.sort) end)
+          b.tip = "Sort by " .. c[1]:lower() .. "; click again to turn it round."
+          b.hd, b.col = hd, c
+          table.insert(L.heads, b)
+        end
       end
       x = x + c[2]
     end
@@ -807,6 +817,11 @@ function NS.makeKit()
       self:Draw()
     end
     function L:Draw()
+      for _, b in ipairs(self.heads) do
+        local on = self.sortKey == b.col.sort
+        b.hd:SetText(b.col[1] .. (on and (self.sortDesc and "  v" or "  ^") or ""))
+        b.hd:SetTextColor(on and C.line[1] or C.mute[1], on and C.line[2] or C.mute[2], on and C.line[3] or C.mute[3])
+      end
       for i, r in ipairs(self.rows) do
         local row = self.data[self.off + i]
         r.row = row

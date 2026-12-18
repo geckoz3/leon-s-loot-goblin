@@ -62,7 +62,8 @@ function __fire(e, ...)
   end
 end
 
-Enum = {TooltipDataType = {Item = 0}, AuctionHouseSortOrder = {Price = 0}, ItemCommodityStatus = {Item = 1, Commodity = 2},
+Enum = {AuctionHouseFilter = {PoorQuality = 5, CommonQuality = 6, UncommonQuality = 7, RareQuality = 8, EpicQuality = 9},
+  TooltipDataType = {Item = 0}, AuctionHouseSortOrder = {Price = 0}, ItemCommodityStatus = {Item = 1, Commodity = 2},
   AuctionStatus = {Active = 0, Sold = 1}}
 
 -- ---------------------------------------------------------------- items: {name, quality, vendor price, commodity}
@@ -134,7 +135,15 @@ C_AuctionHouse = {
   end,
   GetReplicateItemLink = function(i) local l = __listings[i + 1]; return l and link(l[1], l[5]) end,
   SendBrowseQuery = function(q) __lastQuery = q; __browseFull = false; __fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end,
+  -- (2.10.0) the game's search doesn't know random-suffix names: "... of the Monkey" finds nothing; "cinch" (or
+  -- nothing) finds the Bandit Cinch in two suffixes
+  GetItemKeyInfo = function(k) local it = __items[k.itemID]; return it and {itemName = it[1] .. (__suffix[k.itemSuffix or 0] or ""), quality = it[2]} end,
   GetBrowseResults = function()
+    local q = ((__lastQuery and __lastQuery.searchString) or ""):lower()
+    if q:find(" of ", 1, true) or q:find("^of ") then return {} end
+    if (q == "" and __suffixTest) or q:find("cinch", 1, true) then
+      return {{itemKey = {itemID = 15000, itemSuffix = 1019}, minPrice = 50000, totalQuantity = 1}, {itemKey = {itemID = 15000, itemSuffix = 1020}, minPrice = 61000, totalQuantity = 2}}
+    end
     local r = {{itemKey = {itemID = 14047}, minPrice = 9000, totalQuantity = 110}, {itemKey = {itemID = 12359}, minPrice = 5000, totalQuantity = 40},
       {itemKey = {itemID = 4306}, minPrice = 100, totalQuantity = 60}}
     if __browseFull then table.insert(r, {itemKey = {itemID = 7910}, minPrice = 70000, totalQuantity = 3}); table.insert(r, {itemKey = {itemID = 9999}, minPrice = 240000, totalQuantity = 1}) end

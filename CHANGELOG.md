@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.10.0 (2026-12-18)
+- **Browse: subcategories.** Categories with a + open into their subcategories: Weapons > One-Handed Swords, Armor >
+  Cloth, Trade goods > Herbs and so on. Loot Goblin uses the game's own list when it has one.
+- **Browse: quality.** Chips for Poor, Common, Uncommon, Rare and Epic under the search. Click one to hide or show
+  it; Shift-click one to see only it.
+- **Browse: sort.** Click Item, Lowest, Up or Value over the results to sort by it, and click again to turn it round.
+  Results now start cheapest first.
+- **Browse: suffixes.** Search "of the Owl" for every item with that suffix, or "Bands of the Owl" for one. Random
+  suffix gear shows its full name ("Abjurer's Bands of the Owl") on Browse and everywhere else.
+
 ## 2.9.0 (2026-12-18)
 - **Charts > Your gold, in detail:**
   - Sales after the cut (green) and buys (red) are now bars side by side, so a single day stands out.

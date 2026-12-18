@@ -217,6 +217,22 @@ add("sales", "Full scan sellers, for spotting what sold", function()
   if named == 0 then return "warn", detail .. "; without sellers, sales are matched by price and stack size only" end
   return "pass", detail
 end)
+-- (2.14.0) item level on Browse, Database, Deals and tooltips: gear only, from the browse result or the built-in data
+add("ilvl", "Item levels for gear", function()
+  need(NS.ilvl, "no item levels in this build")
+  local l = NS.ilvl(914) -- Large Ogre Chain Armor: item level 30 in the built-in data
+  if l ~= 30 then return "fail", "Large Ogre Chain Armor should be item level 30, got " .. tostring(l) end
+  if NS.ilvl(2589) then return "fail", "Linen Cloth got an item level; only gear should" end
+  local gear, named = 0, 0
+  for _, r in ipairs((NS.browse and NS.browse.results) or {}) do
+    if NS.ilvl(r.key) then
+      gear = gear + 1
+      if type(r.itemKey) == "table" and (tonumber(r.itemKey.itemLevel) or 0) > 0 then named = named + 1 end
+    end
+  end
+  if gear == 0 then return "pass", "built-in levels work; search Browse for gear (Armor) and run the self-check again to see what the game's results carry" end
+  return "pass", string.format("%d of %d gear results on Browse name their item level (the rest come from the built-in data)", named, gear)
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

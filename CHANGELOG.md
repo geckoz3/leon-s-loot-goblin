@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.14.0 (2026-12-18)
+- **Item level on Browse.** A new **iLvl** column, between Item and Lowest, shows each piece of gear's item level.
+  Reagents, trade goods, consumables, gems and the rest show nothing there: their level means nothing to a buyer.
+  - **Sort by it:** click **iLvl** for the highest first, again for the lowest first. Items without an item level always
+    sit at the bottom, whichever way it's turned.
+  - **Filter by it:** two new boxes, **Item level** min and max, sit beside the quality chips. Type either or both and
+    only gear of those levels stays in the results, at once, with no new search. Empty boxes mean no limit. While a
+    limit is set, items without an item level are hidden. The filter works on the results loaded so far: when the list
+    says nothing matches and there are more pages, More results may bring some.
+  - The level comes from the auction house's own result when it names one, else from the built-in item data.
+  - To make room, the listings panel on the right is 20 pixels narrower, and the "of the Owl" hint moved into the
+    search box.
+- **Item level on the Database.** The list's **iLvl** column (it was **Lvl**, and showed a level for everything) now
+  shows gear only. Every column title sorts now: **Item**, **iLvl**, **Sell at** and **Lowest**; click again to turn it
+  round. The item card says "Item level 30, Armor" for gear and just the kind ("Trade goods") for the rest.
+- **Item level on Deals.** A new **iLvl** column before Qty, for gear.
+- **Item level on tooltips.** Gear's item level is the first Loot Goblin line, but only when the game's own tooltip
+  doesn't show one already. Settings > Tooltip lines > **Item level (gear)** turns it off.
+- **Self-check:** a new "Item levels for gear" line. Run it after a Browse search in Armor or Weapons: it says how many
+  gear results the auction house gave an item level, and how many came from the built-in data.
+
 ## 2.13.1 (2026-12-18)
 - **Vendor flips use the game's own vendor price.** Glowing Scorpid Blood showed as flips worth about 12g each, at
   20s 80c a vendor. It vendors for about 11s, as its tooltip says, and was selling at 16s 53c: no flip at all.

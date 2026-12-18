@@ -387,7 +387,9 @@ UI.addPage("deals", "Deals", function(pf, K)
   UI.dealSeg:SetPoint("TOPRIGHT", -14, -10)
   UI.dealList = K.list(pf, W, UI.BH - 154, {
     {"", 26, function(r) return r.id end, icon = true},
-    {"Item", W - 548, function(r) return nameOf(r.id) end},
+    {"Item", W - 588, function(r) return nameOf(r.id) end},
+    -- (2.14.0) item level: gear only
+    {"iLvl", 40, function(r) local l = NS.ilvl(r.id); return l and tostring(l) or "" end, right = true},
     {"Qty", 40, function(r) return tostring(r.q) end, right = true},
     {"Each", 92, function(r) return NS.money(r.u) end, right = true},
     {"Worth", 92, function(r) return r.kind == "vendor" and NS.money(r.vendor) or r.kind == "disenchant" and NS.money(r.de) or NS.money(r.v) end, right = true},
@@ -550,7 +552,7 @@ UI.addPage("settings", "Settings", function(pf, K)
   UI.ahSeg = K.seg(look, {{"own", "Take over", "Loot Goblin is the auction house window."}, {"beside", "Beside it", "The game's window, with Loot Goblin on its right."},
     {"off", "Off", "Only the game's window; /goblin opens Loot Goblin."}}, UI.ahMode, function(v) cfg().ahMode = v end, 84)
   UI.ahSeg:SetPoint("TOPLEFT", 14, y); y = y - 32
-  local tipNames = {{"value", "Buy at and Sell at"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
+  local tipNames = {{"ilvl", "Item level (gear)"}, {"value", "Buy at and Sell at"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
     {"vendor", "Vendor price"}, {"disenchant", "Disenchant value"}, {"sales", "Your sales"}}
   local tl = K.label(look, "Tooltip lines"); tl:SetPoint("TOPLEFT", 14, y); y = y - 18
   for _, t in ipairs(tipNames) do

@@ -231,7 +231,8 @@ lua(L, "NS.ui.open('deals')", ns)
 check("Deals page lists both deals", lua(L, "return #NS.ui.dealList.data", ns) == 2)
 lua(L, "NS.ui.dealKind = 'vendor'; NS.ui.refresh()", ns)
 check("Vendor flips filter", lua(L, "return #NS.ui.dealList.data == 1 and NS.ui.dealList.data[1].id == 2589", ns))
-lua(L, "local b = NS.ui.dealList.rows[1].cells[8]; b.scripts.OnClick(b)", ns)
+# (2.14.0) the iLvl column comes before Qty, so Find is the 9th cell
+lua(L, "local b = NS.ui.dealList.rows[1].cells[9]; b.scripts.OnClick(b)", ns)
 check("Find searches for it on Browse", lua(L, "return NS.ui.current, NS.browse.text", ns) == ("browse", "Linen Cloth") and L.eval("__lastQuery.searchString") == "Linen Cloth")
 
 # ---------------------------------------------------------------- 9. ledger from the mail
@@ -286,6 +287,47 @@ lua(L, "NS.db.box:SetFocus(); NS.db.clearBtn.scripts.OnClick(NS.db.clearBtn)", n
 r = lua(L, "return NS.db.box:GetText(), #NS.db.rows > 3, NS.db.clearBtn.shown, NS.db.box:HasFocus()", ns)
 check("Database: the x empties the box, brings back the priced items, hides itself and lets go of the cursor", r == ("", True, False, False), r)
 check("Database: the x sits at the right end of the box, and the text stops short of it", lua(L, "local x = NS.db.clearBtn; local p = x.points[1]; local e = NS.db.box.points[2]; return p[1], p[3], p[4], e[1], e[4]", ns) == ("RIGHT", "RIGHT", -4, "BOTTOMRIGHT", -28))
+# (2.14.0) item level on the Database, Deals and tooltips
+lua(L, "NS.db.box:SetText(''); NS.db.dirty = true; NS.ui.refresh()", ns)
+check("Database: Item, iLvl, Sell at and Lowest titles sort", lua(L, "local out = {}; for _, b in ipairs(NS.db.list.heads) do table.insert(out, b.col.sort) end; return table.concat(out, ',')", ns) == "name,ilvl,sell,low")
+r = lua(L, "NS.db.sortKey, NS.db.sortDesc = 'ilvl', true; local t = NS.db.sorted({2589, 914, 9999, 14047}); return table.concat(t, ',')", ns)
+check("Database: sort by item level, highest first, items without one last in the order they had", r == "9999,914,2589,14047", r)
+r = lua(L, "NS.db.sortDesc = false; local t = NS.db.sorted({2589, 9999, 914}); return table.concat(t, ',')", ns)
+check("Database: lowest item level first, items without one still last", r == "914,9999,2589", r)
+lua(L, "NS.db.sortKey = nil; for _, b in ipairs(NS.db.list.heads) do if b.col.sort == 'ilvl' then b.scripts.OnClick(b) end end", ns)
+check("Database: click iLvl: the list sorts by it, highest first, and the title shows it", lua(L, "return NS.db.sortKey, NS.db.sortDesc, NS.db.list.heads[2].hd:GetText()", ns) == ("ilvl", True, "iLvl  v"))
+lua(L, "NS.db.sortKey = nil; NS.db.dirty = true; NS.db.select(914)", ns)
+check("Database card: gear says its item level", lua(L, "return NS.db.sub:GetText()", ns) == "Item level 30, Armor")
+lua(L, "NS.db.select(2589)", ns)
+check("Database card: a trade good shows no item level", lua(L, "return NS.db.sub:GetText()", ns) == "Trade goods")
+r = lua(L, """NS.ui.open('deals'); NS.ui.dealKind = 'all'
+local deals = NS.realm().deals
+local keep = {}; for i, d in ipairs(deals) do keep[i] = d end
+deals[#deals + 1] = {id = 914, kind = 'disenchant', q = 1, u = 100, de = 9000, profit = 8000}
+deals[#deals + 1] = {id = 2589, kind = 'vendor', q = 1, u = 1, vendor = 13, profit = 12}
+NS.ui.refresh()
+local out = {}; for i, d in ipairs(NS.ui.dealList.data) do out[tostring(d.id)] = NS.ui.dealList.rows[i].cells[3]:GetText() end
+for i = #deals, 1, -1 do deals[i] = keep[i] end
+NS.ui.refresh()
+return out['914'], out['2589'], NS.ui.dealList.cols[3][1]""", ns)
+check("Deals: an iLvl column: 30 for Large Ogre Chain Armor, blank for Linen Cloth", r == ("30", "", "iLvl"), r)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 914})")
+tip1 = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", L.eval("GameTooltip.lines")[1])
+check("tooltip: gear's item level first when the game's tooltip has none", tip1 == "Item level || 30", tip1)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 914, lines = {{leftText = 'Large Ogre Chain Armor'}, {leftText = 'Item Level 30'}}})")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip: no item level line when the game's tooltip already shows it", "Item level" not in plain, plain)
+L.execute("ITEM_LEVEL = 'Niveau d\\'objet %d'; GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 914, lines = {{leftText = \"Niveau d'objet 30\"}}}); ITEM_LEVEL = nil")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip: the game's line is found in its own words (ITEM_LEVEL)", "Item level" not in plain, plain)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
+plain = " / ".join(L.eval("GameTooltip.lines").values())
+check("tooltip: no item level for a trade good", "Item level" not in plain, plain)
+lua(L, "NS.cfg().tip.ilvl = false", ns)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 914})")
+plain = " / ".join(L.eval("GameTooltip.lines").values())
+check("tooltip: Settings > Tooltip lines > Item level turns it off", "Item level" not in plain, plain)
+lua(L, "NS.cfg().tip.ilvl = true", ns)
 lua(L, "NS.db.box:SetText(''); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
 
 # ---------------------------------------------------------------- (2.0.0) Browse: search, listings, buying
@@ -297,13 +339,44 @@ lua(L, "NS.browse.moreBtn.scripts.OnClick(NS.browse.moreBtn)", ns)
 check("Browse: More results adds the next page, then it's done", lua(L, "return #NS.browse.results, NS.browse.full", ns) == (5, True))
 # (2.10.0) sorting, qualities, subcategories, suffixes
 def heads(): return lua(L, "local out = {}; for _, b in ipairs(NS.browse.list.heads) do table.insert(out, b.col.sort) end; return table.concat(out, ',')", ns)
-check("Browse: Item, Lowest, Up and Value titles sort", heads() == "name,price,qty,pct", heads())
+check("Browse: Item, iLvl, Lowest, Up and Value titles sort", heads() == "name,ilvl,price,qty,pct", heads())
 lua(L, "for _, b in ipairs(NS.browse.list.heads) do if b.col.sort == 'qty' then b.scripts.OnClick(b) end end", ns)
 check("Browse: click Up sorts by how many are up, most first", lua(L, "local d = NS.browse.list.data; return d[1].key, d[#d].key", ns) == (14047, 9999))
 lua(L, "for _, b in ipairs(NS.browse.list.heads) do if b.col.sort == 'qty' then b.scripts.OnClick(b) end end", ns)
 check("Browse: click it again: fewest first, and the title shows which way", lua(L, "local d = NS.browse.list.data; return d[1].key", ns) == 9999 and "Up  ^" in lua(L, "for _, b in ipairs(NS.browse.list.heads) do if b.col.sort == 'qty' then return b.hd:GetText() end end", ns))
 lua(L, "NS.browse.sortBy('name')", ns)
 check("Browse: sort by name", lua(L, "local d = NS.browse.list.data; return d[1].key, d[#d].key", ns) == (14047, 12359))
+# (2.14.0) item level: gear only, a column that sorts, and a min/max filter on the results
+check("item level: gear from the built-in data, nothing for trade goods or gems",
+  lua(L, "return NS.ilvl(914), NS.ilvl(9999), NS.ilvl(2589), NS.ilvl(7910), NS.ilvl(123456)", ns) == (30, 41, None, None, None))
+check("item level: a browse result's own level wins; an item the data doesn't know needs one",
+  lua(L, "return NS.ilvl(914, {itemID = 914, itemLevel = 33}), NS.ilvl('15000:1019', {itemID = 15000, itemLevel = 57}), NS.ilvl(15000), NS.ilvl(2589, {itemID = 2589, itemLevel = 5})", ns) == (33, 57, None, None))
+lua(L, """local B = NS.browse
+table.insert(B.results, {key = 914, id = 914, itemKey = {itemID = 914, itemLevel = 0}, lo = 90000, q = 1})
+table.insert(B.results, {key = '15000:1019', id = 15000, itemKey = {itemID = 15000, itemSuffix = 1019, itemLevel = 57}, lo = 50000, q = 1})
+B.refresh()""", ns)
+def keys(): return lua(L, "local out = {}; for _, r in ipairs(NS.browse.list.data) do table.insert(out, tostring(r.key)) end; return table.concat(out, ',')", ns)
+def ilvl_cell(key): return lua(L, "for i, r in ipairs(NS.browse.list.data) do if tostring(r.key) == '%s' then NS.browse.list.off = 0; NS.browse.list:Draw(); return NS.browse.list.rows[i].cells[3]:GetText() end end" % key, ns)
+check("Browse: the iLvl column shows gear's level and nothing for trade goods", (ilvl_cell("9999"), ilvl_cell("14047")) == ("41", ""), (ilvl_cell("9999"), ilvl_cell("14047")))
+lua(L, "for _, b in ipairs(NS.browse.list.heads) do if b.col.sort == 'ilvl' then b.scripts.OnClick(b) end end", ns)
+check("Browse: click iLvl sorts highest first, items without a level last", keys().startswith("15000:1019,9999,914,"), keys())
+lua(L, "for _, b in ipairs(NS.browse.list.heads) do if b.col.sort == 'ilvl' then b.scripts.OnClick(b) end end", ns)
+k = keys().split(",")
+check("Browse: click iLvl again: lowest first, items without a level still last", k[:3] == ["914", "9999", "15000:1019"] and "iLvl  ^" in lua(L, "for _, b in ipairs(NS.browse.list.heads) do if b.col.sort == 'ilvl' then return b.hd:GetText() end end", ns), k)
+def lvl(lo, hi):
+    lua(L, "local b = NS.browse.lvlBoxes; b[1]:SetText(%r); b[1].scripts.OnTextChanged(b[1], true); b[2]:SetText(%r); b[2].scripts.OnTextChanged(b[2], true)" % (lo, hi), ns)
+L.execute("__lastQuery = nil")
+lvl("35", "")
+check("Browse: item level from 35: only gear of 35 and up, and no new search goes out", (sorted(keys().split(",")), L.eval("__lastQuery")) == (["15000:1019", "9999"], None), keys())
+lvl("35", "50")
+check("Browse: item level 35 to 50: only Black Mageweave Leggings (41)", keys() == "9999", keys())
+check("Browse: the min/max hints hide while there's a level typed", lua(L, "local b = NS.browse.lvlBoxes; return b[1].hint.shown, b[2].hint.shown", ns) == (False, False))
+lvl("90", "")
+check("Browse: no gear that high: the list says the item levels picked match nothing",
+  lua(L, "return #NS.browse.list.data, NS.browse.list.empty:GetText()", ns) == (0, "None of these match the qualities and item levels picked."), lua(L, "return NS.browse.list.empty:GetText()", ns))
+check("Browse: an item level box takes whole numbers from 1 (else no limit)", lua(L, "local f = NS.browse.lvlOf; return f('42'), f(' 7 '), f('0'), f('abc'), f('')", ns) == (42, 7, None, None, None))
+lvl("", "")
+check("Browse: empty item level boxes: every result again, hints back", (len(keys().split(",")), lua(L, "return NS.browse.lvlOn(), NS.browse.lvlBoxes[1].hint.shown", ns)) == (7, (False, True)), keys())
 lua(L, "NS.browse.sortKey, NS.browse.sortDesc = 'price', false", ns)
 lua(L, "NS.browse.qualBtns[2].scripts.OnClick(NS.browse.qualBtns[2])", ns)
 r = lua(L, "local f = {}; for _, x in ipairs(__lastQuery.filters) do table.insert(f, x) end; table.sort(f); return table.concat(f, ','), #NS.browse.list.data", ns)
@@ -626,6 +699,8 @@ lua(L, "NS.cfg().chat = true", ns)
 
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)
+st = lua(L, "for _, c in ipairs(NS.selfCheck.last.checks) do if c.id == 'ilvl' then return c.status end end", ns)
+check("self-check: item levels for gear pass", st == "pass", st)
 fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
 check("self-check passes at the auction house", run[0] == 0 and fails == "", fails)
 ch = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'charts' then return c.status, c.detail end end", ns)

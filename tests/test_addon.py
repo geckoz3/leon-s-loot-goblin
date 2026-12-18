@@ -406,6 +406,23 @@ lua(L7, "NS.P.item(8000).d[NS.day()][1] = 1500; NS.P.cache = {}; NS.P.migrateLow
 check("the move happens once", lua(L7, "return (NS.P.value(8000))", ns7) == 1500)
 check("your own auctions don't set the market unless they're all there is", lua(L7, "return NS.P.market({{900, 5, true}, {1292, 4}, {1300, 9}}), NS.P.market({{900, 5, true}})", ns7) == (1292, 900))
 
+# (2.0.3) Ledger: icons from the built-in data; a mail is counted once even when the buyer's name comes late; two real
+# identical sales count twice; doubles already saved are removed once
+L8, ns8 = boot("""{marketLowest = true, realms = {["Forever-Alliance"] = {items = {}, ledger = {
+  {t = 1797000000 - 3600, kind = "sold", name = "Sungrass", q = 1, total = 955, fee = 47},
+  {t = 1797000000 - 3590, kind = "sold", name = "Sungrass", q = 1, total = 955, fee = 47},
+  {t = 1797000000 - 7200, kind = "posted", name = "Sungrass", q = 1, total = 955, fee = 10}}}}}""")
+r = lua(L8, "local l = NS.realm().ledger; return #l, l[1].id", ns8)
+check("saved doubles removed once at login, and the item found by name (Sungrass)", r == (2, 8838), r)
+L8.execute("""__mail = {
+  {"Auction House", "Auction successful: Sungrass", 1, 29.9583, {"seller", "Sungrass", "Buyer", 955, 955, 0, 47, 0, 0, 0, 1}},
+  {"Auction House", "Auction successful: Black Lotus", 1, 29.99, {"seller", "Black Lotus", nil, 50000, 50000, 0, 2500, 0, 0, 0, 1}},
+  {"Auction House", "Auction successful: Black Lotus", 1, 29.99, {"seller", "Black Lotus", nil, 50000, 50000, 0, 2500, 0, 0, 0, 1}}}""")
+L8.execute("__fire('MAIL_INBOX_UPDATE')")
+L8.execute("__mail[2][5][3] = 'Kal'; __mail[3][5][3] = 'Mira'; __fire('MAIL_INBOX_UPDATE')")
+r = lua(L8, "local n, ids = 0, {}; for _, x in ipairs(NS.realm().ledger) do if x.kind == 'sold' then n = n + 1; ids[#ids + 1] = tostring(x.id) end end; return n, table.concat(ids, ',')", ns8)
+check("the Sungrass sale already counted isn't again; two Black Lotus sales count twice, once each though the buyers' names came late", r[0] == 3 and r[1].count("13468") == 2, r)
+
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")
 L2.execute("C_AuctionHouse.ReplicateItems = nil; __fire('AUCTION_HOUSE_SHOW')")

@@ -28,49 +28,102 @@ function L.patterns()
   return {expired = pat(rawget(_G, "AUCTION_EXPIRED_MAIL_SUBJECT") or "Auction expired: %s"),
     cancelled = pat(rawget(_G, "AUCTION_REMOVED_MAIL_SUBJECT") or "Auction cancelled: %s")}
 end
+-- (2.0.3) an item's id from its name: the game knows only items it has loaded, so the built-in data answers the rest
+-- (mail gives names, not ids: without this, most Ledger lines had no icon)
 local function idByName(name)
+  if type(name) ~= "string" or name == "" then return nil end
   local f = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
-  return NS.V(f, name)
+  return NS.V(f, name) or (NS.db and NS.db.idByName and NS.db.idByName(name))
 end
--- one mail: returns the record it makes (kind, id, name, q, total, fee, who) and its key, or nil
+L.idByName = idByName
+-- one mail: returns the record it makes {kind, id, name, q, total, fee, who, sent} and its signature (what the same mail
+-- always gives: kind, item, amount, how many), or nil
 function L.readMail(i)
   local _, _, sender, subject, money, _, daysLeft = NS.V(GetInboxHeaderInfo, i)
   if not subject then return nil end
   local sent = NS.now() - (L.MAILDAYS - (daysLeft or L.MAILDAYS)) * 86400
-  local bucket = math.floor(sent / 7200)
   local typ, itemName, player, bid, _, deposit, cut, _, _, _, count = NS.V(GetInboxInvoiceInfo, i)
-  if typ == "seller" or typ == "buyer" then
+  if (typ == "seller" or typ == "buyer") and itemName then
     local kind = typ == "seller" and "sold" or "bought"
-    local key = table.concat({kind, tostring(itemName), tostring(player), tostring(bid), tostring(count), bucket}, "|")
-    return {kind, idByName(itemName), itemName, count or 1, bid or 0, typ == "seller" and (cut or 0) or 0, player, sent}, key
+    return {kind, idByName(itemName), itemName, count or 1, bid or 0, typ == "seller" and (cut or 0) or 0, player, sent},
+      L.sig(kind, itemName, bid or 0, count or 1)
   end
   local P = L.patterns()
   for kind, p in pairs(P) do
     local name = p and subject:match(p)
-    if name then
-      local key = table.concat({kind, name, tostring(sender), bucket}, "|")
-      return {kind, idByName(name), name, 1, 0, 0, nil, sent}, key
-    end
+    if name then return {kind, idByName(name), name, 1, 0, 0, nil, sent}, L.sig(kind, name, 0, 1) end
   end
   return nil
 end
+function L.sig(kind, name, total, q) return table.concat({kind, tostring(name), tostring(total), tostring(q)}, "|") end
+-- (2.0.3) A mail is matched to one already counted by its signature and when it was sent (within 30 minutes), one to
+-- one: re-reading the mailbox adds nothing, and two identical sales are two mails, so both count. Before, the buyer's
+-- name was part of a mail's key, and the game sometimes gives it only on a second look, so sales were counted twice.
+L.NEAR = 1800
 function L.scanMail()
   local n = NS.V(GetInboxNumItems) or 0
   local seen = NS.realm().seen
-  local added = 0
+  local used, added = {}, 0
   for i = 1, n do
-    local rec, key = L.readMail(i)
-    if rec and not seen[key] then
-      seen[key] = rec[8]
-      L.add(rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], rec[8])
-      added = added + 1
+    local rec, sig = L.readMail(i)
+    if rec then
+      local had = type(seen[sig]) == "table" and seen[sig] or {}
+      seen[sig] = had
+      used[sig] = used[sig] or {}
+      local match
+      for k, t in ipairs(had) do
+        if not used[sig][k] and math.abs(t - rec[8]) <= L.NEAR then match = k; break end
+      end
+      if match then used[sig][match] = true
+      else
+        table.insert(had, rec[8]); used[sig][#had] = true
+        L.add(rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], rec[8])
+        added = added + 1
+      end
     end
   end
-  -- keys of mails long gone
+  -- mails long gone
   local cut = NS.now() - (L.MAILDAYS + 5) * 86400
-  for k, t in pairs(seen) do if type(t) ~= "number" or t < cut then seen[k] = nil end end
+  for k, list in pairs(seen) do
+    if type(list) ~= "table" then seen[k] = nil
+    else
+      for x = #list, 1, -1 do if list[x] < cut then table.remove(list, x) end end
+      if #list == 0 then seen[k] = nil end
+    end
+  end
   return added
 end
+-- (2.0.3) once: Ledger lines counted twice from the same mail are removed, item ids are filled in from names, and the
+-- mails already counted are remembered the new way, so nothing is counted again
+function L.repair()
+  local r = NS.realm()
+  if r.ledgerV2 then return 0 end
+  local list, keep, removed = r.ledger, {}, 0
+  local mailKind = {sold = true, bought = true, expired = true, cancelled = true}
+  for _, x in ipairs(list) do
+    local dup = false
+    if mailKind[x.kind] then
+      for _, y in ipairs(keep) do
+        if y.kind == x.kind and y.name == x.name and y.total == x.total and y.q == x.q and math.abs(y.t - x.t) <= 300 then dup = true; break end
+      end
+    end
+    if dup then removed = removed + 1 else table.insert(keep, x) end
+  end
+  r.ledger = keep
+  r.seen = {}
+  local cut = NS.now() - (L.MAILDAYS + 5) * 86400
+  for _, x in ipairs(keep) do
+    if not x.id and x.name then x.id = idByName(x.name) end
+    if mailKind[x.kind] and x.t >= cut then
+      local sig = L.sig(x.kind, x.name, x.total, x.q)
+      r.seen[sig] = r.seen[sig] or {}
+      table.insert(r.seen[sig], x.t)
+    end
+  end
+  r.ledgerV2 = true
+  return removed
+end
+NS.on("LG_LOGIN", function() L.repair() end)
 NS.on("MAIL_INBOX_UPDATE", function() L.scanMail() end)
 
 -- ---------------------------------------------------------------- posts and cancels from this addon

@@ -443,7 +443,9 @@ UI.addPage("ledger", "Ledger", function(pf, K)
     function() return UI.ledgerKind end, function(v) UI.ledgerKind = v; UI.refresh() end, 72)
   UI.ledSeg:SetPoint("TOPRIGHT", -14, -10)
   UI.ledList = K.list(pf, W, UI.BH - 94, {
-    {"", 26, function(r) return r.id or 0 end, icon = true},
+    {"", 26, function(r)
+      if not r.id and r.name then r.id = NS.ledger.idByName(r.name) end
+      return r.id or 0 end, icon = true},
     {"When", 92, function(r) return NS.ago(r.t) end},
     {"What", 80, function(r) return NS.ledger.KINDS[r.kind] or r.kind end},
     {"Item", W - 498, function(r) return r.id and nameOf(r.id) or (r.name or "?") end},

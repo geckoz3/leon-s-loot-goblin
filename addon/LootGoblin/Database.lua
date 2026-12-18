@@ -27,6 +27,21 @@ function DB.get(id)
   DB.cache[id] = c
   return c
 end
+-- (2.0.3) an item's id from its exact name (case ignored), from the built-in data; built once, when first asked
+function DB.idByName(name)
+  if type(name) ~= "string" then return nil end
+  if not DB.byName then
+    DB.byName = {}
+    for id, s in pairs(DB.raw()) do
+      local n = s:match("^(.-)\t")
+      if n then
+        local k = n:lower()
+        if not DB.byName[k] or id < DB.byName[k] then DB.byName[k] = id end
+      end
+    end
+  end
+  return DB.byName[name:lower()]
+end
 -- ids whose name has text in it (case ignored), plus scanned suffix variants whose name does; most valuable first
 function DB.search(text, max)
   text = tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")

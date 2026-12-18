@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.11.1 (2026-12-18)
+- **Deals > Vendor flips no longer lists items whose vendor price is wrong.** Glowing Scorpid Blood showed as four
+  flips worth about 12g each: the game and the built-in data say a vendor pays 20s 80c for it, but four sellers had
+  over a thousand listed at 16s 53c. Nobody lists that much under what a vendor pays, so on Forever the vendor price
+  is the wrong number, not the auction price.
+  - A listing under the vendor price is now a flip only when the market agrees: the item's Goblin value from before
+    the scan isn't under the vendor price, and fewer than 3 listings by others are under it or they hold less than
+    half of what's listed. One cheap listing in a normal market is still a flip.
+  - Flips saved by an older version are checked once against today's Goblin value, so the wrong ones go without a
+    new scan.
+  - Details: `S.vendorDoubt` and `S.recheckSaved` in Scan.lua; the filter runs in `S.store` after the whole scan is
+    read, since a single listing can't tell. The flip's per-each price was right (buyout / quantity).
+
 ## 2.11.0 (2026-12-18)
 - **An x to clear a search.** Browse's search box now has a small x at its right end while there's text in it. Click
   it to empty the box and clear the results and the picked item's listings, back to how Browse looks before a search.

@@ -42,7 +42,7 @@ NS.GUIDE = {
   {"Deals", "Bargains from your last full scan.", {
     {"Under value", "Listings at or under your deal line (Settings) of their Goblin value that make money after the cut."},
     {"Disenchant", "Gear listed at or under your deal line of what it disenchants into, after the cut."},
-    {"Vendor flips", "Listings a vendor pays more for than they cost."},
+    {"Vendor flips", "Listings a vendor pays more for than they cost. When most of an item sells under its vendor price, that price is wrong on this server and none are flips."},
     {"Buy", "Pick a deal, click Buy: it checks the price now. Click Confirm to buy. A price that went up shows in red first."},
     {"Find", "Searches for the item on Browse (or in the game's Buy tab, when Loot Goblin sits beside it)."},
   }},

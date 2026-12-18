@@ -448,6 +448,19 @@ lua(L, "local h = NS.P.item(2589).h; table.insert(h, 1, {NS.now() - 30 * 3600, 1
 check("Points older than 25 hours are pruned", lua(L, "return NS.P.item(2589).h[1][1] >= NS.now() - 25 * 3600", ns))
 lua(L, "NS.charts.days = 14; NS.ui.open('overview')", ns)
 
+# ---------------------------------------------------------------- (2.9.0) Your gold, in detail
+lua(L, "NS.charts.subject = 'gold'; NS.charts.days = 7; NS.ui.open('charts')", ns)
+g = lua(L, "local c = NS.charts; return c.goldChart.shown, c.chart.shown, #c.goldList.data, c.goldItems[1] and c.goldItems[1].name", ns)
+check("Your gold: its own chart and an item list under it", g[0] and not g[1] and g[2] >= 2, g)
+sm = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lua(L, "return NS.charts.sum:GetText()", ns))
+check("Your gold: the line says sold, bought, net and the best seller", sm.startswith("7 days: sold") and "bought" in sm and "net" in sm and "Best: Runecloth" in sm, sm)
+check("Your gold: sales and buys as bars side by side", lua(L, "return (NS.charts.goldChart.used.bar or 0) >= 2 and (NS.charts.goldChart.used.dot or 0) == 0", ns), lua(L, "return NS.charts.goldChart.used.bar, NS.charts.goldChart.used.dot", ns))
+ex = lua(L, "local out = {}; for _, l in ipairs(NS.charts.goldChart.opt.extra(7)) do table.insert(out, l[1]) end; return table.concat(out, '; ')", ns)
+check("Your gold: resting on today lists what was sold and bought", "Sold 20 Runecloth" in ex and "Bought" in ex, ex)
+lua(L, "NS.charts.goldList.rows[1]:GetScript('OnClick')(NS.charts.goldList.rows[1])", ns)
+check("Your gold: clicking an item charts its price", lua(L, "return NS.charts.subject == 'item' and NS.charts.key ~= nil", ns))
+lua(L, "NS.charts.subject = 'item'; NS.charts.days = 14; NS.ui.open('overview')", ns)
+
 # ---------------------------------------------------------------- (2.8.0) sales in chat
 lua(L, "NS.sell.owned = {}", ns)
 L.execute("__fire('CHAT_MSG_SYSTEM', 'A buyer has been found for your auction of Runecloth.')")

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.9.0 (2026-12-18)
+- **Charts > Your gold, in detail:**
+  - Sales after the cut (green) and buys (red) are now bars side by side, so a single day stands out.
+  - The line under the title sums the range: "7 days: sold 52g after the cut (6 sales), bought 176g (3), net -124g.
+    Best: Runecloth 19g".
+  - Resting the mouse on a day lists what was sold and bought that day, item by item.
+  - Under the chart, every item you sold or bought in the range: how many, sold after the cut, bought, and net.
+    Click one to chart its price.
+
 ## 2.8.0 (2026-12-18)
 - **Posts in chat.** Each post says its fees and what you'd make, for example: "posted 27 Runecloth at 96s 99c each.
   Fees: deposit 8s 10c (back if it sells) and the 5% cut 1g 30s 94c. If it sells you make 24g 87s 79c."

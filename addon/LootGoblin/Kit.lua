@@ -887,7 +887,7 @@ function NS.makeKit()
         for i = 1, n do
           local v = s.values[i]
           if v then
-            if s.bar then barHi = math.max(barHi, v) else lo, hi = math.min(lo, v), math.max(hi, v) end
+            if s.bar and not opt.bars then barHi = math.max(barHi, v) else lo, hi = math.min(lo, v), math.max(hi, v) end
           end
         end
       end
@@ -912,12 +912,28 @@ function NS.makeKit()
       local function X(i) return self.padL + (n == 1 and W2 / 2 or W2 * (i - 1) / (n - 1)) end
       local function Y(v) return self.padB + H2 * (v - lo) / (hi - lo) end
       local bw = math.max(1, math.min(14, W2 / math.max(n, 1) - 2))
+      -- (2.9.0) opt.bars: bars on the full scale, side by side (one per bar series), for amounts like gold
+      local nb, bk = 0, {}
+      if opt.bars then
+        for _, s in ipairs(series) do if s.bar then nb = nb + 1; bk[s] = nb end end
+        bw = math.max(2, math.min(16, (W2 / math.max(n, 1) - 4) / math.max(nb, 1)))
+      end
       for _, s in ipairs(series) do
         local c = s.color or C.line
         local prevX, prevY
         for i = 1, n do
           local v = s.values[i]
-          if v and s.bar then
+          if v and s.bar and opt.bars then
+            if v > 0 then
+              local b = get("bar", function() return K.tex(self, "BORDER", c) end)
+              if b then
+                b:SetColorTexture(c[1], c[2], c[3], 0.85)
+                b:ClearAllPoints()
+                b:SetPoint("BOTTOM", self, "BOTTOMLEFT", X(i) + (bk[s] - (nb + 1) / 2) * (bw + 1), self.padB)
+                b:SetSize(bw, math.max(1, Y(v) - self.padB))
+              end
+            end
+          elseif v and s.bar then
             if barHi > 0 then
               local b = get("bar", function() return K.tex(self, "BORDER", c) end)
               if b then
@@ -962,6 +978,15 @@ function NS.makeKit()
               local v = s.values[me.i]
               local c = s.color or C.line
               GameTooltip:AddDoubleLine(s.name or "", v and (s.fmt or fm)(v) or "-", c[1], c[2], c[3], 1, 1, 1)
+            end
+            -- (2.9.0) more lines for that day (what was sold and bought)
+            local more = ch.opt.extra and ch.opt.extra(me.i)
+            if more and #more > 0 then
+              GameTooltip:AddLine(" ")
+              for _, l in ipairs(more) do
+                local c = l[3] or {1, 1, 1}
+                GameTooltip:AddDoubleLine(l[1], l[2], c[1], c[2], c[3], 1, 1, 1)
+              end
             end
             GameTooltip:Show()
           end)

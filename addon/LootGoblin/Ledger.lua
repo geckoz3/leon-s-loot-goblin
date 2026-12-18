@@ -235,6 +235,31 @@ function L.daily(days)
   end
   return income, spent, labels
 end
+-- (2.9.0) the same range in detail: by[slot] = {{kind, name, id, q, amount}, ...} (sales after the cut), and per item
+-- {key = id or name, id, name, soldQ, sold (after the cut), boughtQ, spent, net}, biggest first, plus totals
+function L.detail(days)
+  local ds, labels, hourly = NS.P.slots(days)
+  local at = {}
+  for i, d in ipairs(ds) do at[d] = i end
+  local by, items, list = {}, {}, {}
+  local tot = {sold = 0, spent = 0, sales = 0, buys = 0}
+  for _, r in ipairs(NS.realm().ledger) do
+    local i = at[hourly and math.floor(r.t / 3600) or NS.day(r.t)]
+    if i and (r.kind == "sold" or r.kind == "bought") then
+      local amount = r.kind == "sold" and (r.total - r.fee) or r.total
+      by[i] = by[i] or {}
+      table.insert(by[i], {r.kind, r.name, r.id, r.q, amount})
+      local k = r.id or r.name
+      local it = items[k]
+      if not it then it = {key = k, id = r.id, name = r.name, soldQ = 0, sold = 0, boughtQ = 0, spent = 0}; items[k] = it; table.insert(list, it) end
+      if r.kind == "sold" then it.soldQ, it.sold = it.soldQ + (r.q or 1), it.sold + amount; tot.sold, tot.sales = tot.sold + amount, tot.sales + 1
+      else it.boughtQ, it.spent = it.boughtQ + (r.q or 1), it.spent + amount; tot.spent, tot.buys = tot.spent + amount, tot.buys + 1 end
+    end
+  end
+  for _, it in ipairs(list) do it.net = it.sold - it.spent end
+  table.sort(list, function(a, b) return math.abs(a.net) > math.abs(b.net) end)
+  return by, list, tot, labels
+end
 -- your history with one item: how many sold and their average price each, how many came back unsold
 function L.itemStats(id)
   local sold, total, expired = 0, 0, 0

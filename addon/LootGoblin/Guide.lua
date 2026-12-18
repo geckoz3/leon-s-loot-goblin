@@ -70,7 +70,7 @@ NS.GUIDE = {
   {"Charts", "Prices over time, from your scans.", {
     {"An item", "Type a name, press Enter: its lowest and market price each day as lines, how many were listed as bars. The Database's Chart button opens one here."},
     {"A category, Whole market", "A price index: every item's price against its usual, 100 on the range's first day. 108 means 8% dearer."},
-    {"Your gold", "Sales after the cut and buys each day, from the Ledger."},
+    {"Your gold", "Sales after the cut (green) and buys (red) as bars, each day or hour. The line above sums them: sold, bought, net and your best seller. Rest the mouse on a day for what was sold and bought; the list below has every item's sold, bought and net, and clicking one charts its price."},
     {"Shift-click", "Shift-click an item while Charts is open to chart it."},
     {"Range and numbers", "24 hours, 7, 14, 30 or 90 days (prices are kept 90 days). Rest the mouse on a day for its numbers."},
     {"24 hours", "Today hour by hour: each hour you scanned is a point (the latest scan that hour), so one day of scans already draws a line."},

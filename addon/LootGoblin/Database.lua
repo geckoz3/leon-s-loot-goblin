@@ -249,9 +249,21 @@ function CH.build()
       {name = "Listed", values = q, color = C.mute, bar = true, fmt = function(v) return tostring(v) end}},
       {fmt = money, labels = labels, left = labels[1], right = labels[#labels], main = 2}
   elseif CH.subject == "gold" then
+    -- (2.9.0) bars side by side on the full scale; each day's sales and buys item by item on mouse-over
     local inc, spent, labels = NS.ledger.daily(days)
-    return {{name = "Sales, after the cut", values = inc, color = C.green}, {name = "Bought", values = spent, color = C.red}},
-      {fmt = money, labels = labels, left = labels[1], right = labels[#labels], zero = true,
+    local by, list, tot = NS.ledger.detail(days)
+    CH.goldItems, CH.goldTot = list, tot
+    local extra = function(i)
+      local out = {}
+      for k, x in ipairs(by[i] or {}) do
+        if k > 8 then table.insert(out, {string.format("and %d more", #by[i] - 8), ""}); break end
+        table.insert(out, {string.format("%s %s%s", x[1] == "sold" and "Sold" or "Bought", (x[4] or 1) > 1 and (x[4] .. " ") or "", x[2] or "?"),
+          NS.money(x[5], true), x[1] == "sold" and C.green or C.red})
+      end
+      return out
+    end
+    return {{name = "Sales, after the cut", values = inc, color = C.green, bar = true}, {name = "Bought", values = spent, color = C.red, bar = true}},
+      {fmt = money, labels = labels, left = labels[1], right = labels[#labels], zero = true, bars = true, extra = extra,
         empty = "No sales or buys in this range yet: they come with the auction house's mail."}
   end
   local keep
@@ -268,6 +280,18 @@ function CH.build()
 end
 -- one line under the chart: where the first price went to by the last
 function CH.summary(series, opt)
+  if CH.subject == "gold" then
+    -- (2.9.0) the range in numbers: sold, bought, net, and the best seller
+    local t = CH.goldTot
+    if not t or (t.sales == 0 and t.buys == 0) then return "" end
+    local net = t.sold - t.spent
+    local best
+    for _, it in ipairs(CH.goldItems or {}) do if it.sold > 0 and (not best or it.sold > best.sold) then best = it end end
+    local span = CH.days == 1 and "24 hours" or (CH.days .. " days")
+    return string.format("%s: sold %s after the cut (%d sale%s), bought %s (%d), net %s%s%s", span, NS.money(t.sold, true), t.sales, t.sales == 1 and "" or "s",
+      NS.money(t.spent, true), t.buys, net < 0 and (NS.C.red .. "-") or NS.C.green, NS.money(math.abs(net), true), "|r"
+      .. (best and ("  Best: " .. (best.name or "?") .. " " .. NS.money(best.sold, true)) or ""))
+  end
   local s = series[opt and opt.main or 1]
   if not s then return "" end
   local a, b
@@ -320,6 +344,19 @@ UI.addPage("charts", "Charts", function(pf, K)
   CH.sum = K.text(card, 11, C.mute); CH.sum:SetPoint("TOPLEFT", 14, -32); CH.sum:SetWidth(W - 28)
   CH.chart = K.chart(card, W - 28, H - 102 - 64)
   CH.chart:SetPoint("TOPLEFT", 14, -50)
+  -- (2.9.0) Your gold: a shorter chart, and under it what you sold and bought item by item
+  local gh = math.floor((H - 102 - 64) * 0.55)
+  CH.goldChart = K.chart(card, W - 28, gh)
+  CH.goldChart:SetPoint("TOPLEFT", 14, -50)
+  local lw = W - 28
+  CH.goldList = K.list(card, lw, H - 102 - 50 - gh - 22, {
+    {"", 26, function(r) return r.id end, icon = true},
+    {"Item", lw - 26 - 3 * 120 - 16, function(r) return r.name or "?" end},
+    {"Sold, after the cut", 120, function(r) return r.soldQ > 0 and (r.soldQ .. "  " .. NS.money(r.sold, true)) or "-" end, right = true},
+    {"Bought", 120, function(r) return r.boughtQ > 0 and (r.boughtQ .. "  " .. NS.money(r.spent, true)) or "-" end, right = true},
+    {"Net", 120, function(r) return (r.net < 0 and (NS.C.red .. "-") or NS.C.green) .. NS.money(math.abs(r.net), true) .. "|r" end, right = true},
+  }, 22, function(r) if r.id then CH.show(r.id) end end)
+  CH.goldList:SetPoint("TOPLEFT", 14, -50 - gh - 8)
 end, function() CH.refresh() end, "database")
 function CH.refresh()
   if not CH.chart then return end
@@ -329,12 +366,19 @@ function CH.refresh()
   CH.catSeg:SetShown(s == "cat")
   CH.note:SetShown(s == "market" or s == "gold")
   CH.note:SetText(s == "market" and "Every item you've scanned: their prices against their usual, 100 on the first day of the range."
-    or "Your sales after the cut and your buys, each day, from the Ledger.")
+    or "Your sales after the cut (green) and buys (red), from the Ledger. Rest the mouse on a day for what they were; click an item below to chart its price.")
   CH.itemName:SetText(CH.key and UI.nameOf(CH.key) or "")
   CH.title:SetText(s == "item" and (CH.key and (NS.item(CH.key)) or "An item")
     or s == "cat" and ("Price index: " .. catName(CH.cat)) or s == "market" and "Price index: whole market" or "Your gold")
   local series, opt = CH.build()
-  CH.chart:Plot(series, opt)
+  local gold = s == "gold"
+  CH.chart:SetShown(not gold); CH.goldChart:SetShown(gold); CH.goldList:SetShown(gold)
+  if gold then
+    CH.goldChart:Plot(series, opt)
+    CH.goldList:SetData(CH.goldItems or {}, "Nothing sold or bought in this range.")
+  else
+    CH.chart:Plot(series, opt)
+  end
   CH.sum:SetText(CH.summary(series, opt))
 end
 -- the Database card's item goes to Charts with one click

@@ -112,7 +112,15 @@ deals = lua(L, "local out = {}; for _, d in ipairs(NS.realm().deals) do table.in
 check("deals: the 30s Runecloth (profit 65s x 20) and the 5c Linen a vendor pays 13c for; not your own stack",
       deals == "14047:value:3000:130000,2589:vendor:5:160", deals)
 check("deals survive a reload (saved)", lua(L, "return #LootGoblinDB.realms['Forever-Alliance'].deals", ns) == 2)
-check("scan done said in chat", "full scan done: 4 items priced, 2 deals" in chat(L), chat(L)[-300:])
+check("scan done said in chat", "full scan done: 7 items priced, 2 deals" in chat(L), chat(L)[-300:])
+
+# (1.2.0) random-suffix gear: each suffix its own price, all of them under the plain id
+r = lua(L, "return (NS.P.value('15000:1019')), (NS.P.value('15000:1020')), (NS.P.value(15000))", ns)
+check("suffix prices: of the Monkey about 5g, of the Eagle 1g 20s; the plain id counts all three", r[0] in (50000, 51000) and r[1] == 12000 and r[2] is not None, r)
+check("a suffix variant keeps its link, for its name", "of the Monkey" in lua(L, "return NS.ui.nameOf('15000:1019')", ns))
+check("price keys from links: suffix, no suffix, itemKey", lua(L, "return NS.keyOf(__mklink(15000, 1020)) .. ' ' .. NS.keyOf(__mklink(14047)) .. ' ' .. NS.keyOf({itemID = 15000, itemSuffix = 1019})", ns) == "15000:1020 14047 15000:1019")
+check("public API: a suffix link gets its own price", L.eval("LootGoblin.API.v1.GetPrice('t', __mklink(15000, 1020))") == 12000)
+check("public API: an unseen suffix gets every variant's price", L.eval("LootGoblin.API.v1.GetPrice('t', __mklink(15000, 1021))") == lua(L, "return (NS.P.value(15000))", ns))
 
 # ---------------------------------------------------------------- 4. quick scan
 ok = lua(L, "return NS.scan.quick()", ns)
@@ -131,11 +139,19 @@ check("tooltip lines can be turned off", "Vendor" not in plain, plain)
 lua(L, "NS.cfg().tip.vendor = true", ns)
 L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 123456})")
 check("no lines for an item never seen", L.eval("GameTooltip.lines") is None)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 15000, hyperlink = __mklink(15000, 1020)})")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip for a suffix variant: its own price", "Goblin value || 1g 20s" in plain, plain)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 15000, hyperlink = __mklink(15000, 1021)})")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip for an unseen suffix: every variant's price, marked", "Goblin value (any suffix)" in plain, plain)
 
 # ---------------------------------------------------------------- 6. selling
 rows = lua(L, "local out = {}; for _, r in ipairs(NS.sell.bagItems()) do table.insert(out, r.id .. 'x' .. r.count) end; return table.concat(out, ',')", ns)
-check("Sell lists bag items once each, counts added, bound items left out", rows == "14047x27,9999x1" or rows == "9999x1,14047x27", rows)
+check("Sell lists bag items once each, counts added, bound items left out", sorted(rows.split(",")) == ["14047x27", "15000x1", "9999x1"], rows)
 lua(L, "NS.ui.open('sell')", ns)
+r = lua(L, "for _, r in ipairs(NS.sell.rows) do if r.id == 15000 then return r.key, NS.ui.nameOf(r.key), r.v end end", ns)
+check("Sell: the Cinch of the Monkey is its own row with its own price", r[0] == "15000:1019" and "of the Monkey" in r[1] and r[2] in (50000, 51000), r)
 sel = lua(L, "for _, r in ipairs(NS.sell.rows) do if r.id == 14047 then NS.sell.select(r) end end; local s = NS.sell; return s.sel.id, s.sel.live, s.priceBox:GetText(), s.qtyBox:GetText()", ns)
 check("picking Runecloth checks it live: lowest other 97s (yours left out), posts 1s under at 96s, all 27",
       sel == (14047, 9700, "96s", "27"), sel)

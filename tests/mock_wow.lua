@@ -46,9 +46,16 @@ __items = {
   [14047] = {"Runecloth", 1, 400, true},
   [12359] = {"Thorium Bar", 1, 600, true},
   [7910] = {"Star Ruby", 2, 1000, true},
-  [9999] = {"Test Blade", 2, 5000, false},
+  [9999] = {"Test Blade", 2, 5000, false, "INVTYPE_WEAPON"},
+  [15000] = {"Bandit Cinch", 2, 900, false, "INVTYPE_WAIST"},  -- random suffix gear
 }
-local function link(id) local it = __items[id]; return it and string.format("|cff1eff00|Hitem:%d::::::::60:::::|h[%s]|h|r", id, it[1]) end
+__suffix = {[1019] = " of the Monkey", [1020] = " of the Eagle", [1021] = " of the Bear"}
+-- a link; sfx: the random suffix id (the 7th field after the item id)
+local function link(id, sfx)
+  local it = __items[id]
+  return it and string.format("|cff1eff00|Hitem:%d::::::%s::60:::::|h[%s%s]|h|r", id, sfx and tostring(sfx) or "", it[1], sfx and __suffix[sfx] or "")
+end
+__mklink = link
 function GetItemInfo(id)
   id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
   local it = __items[id]
@@ -57,8 +64,11 @@ function GetItemInfo(id)
 end
 C_Item = {
   GetItemInfoInstant = function(x)
-    for id, it in pairs(__items) do if it[1] == x then return id end end
-    return tonumber(tostring(x):match("item:(%d+)"))
+    local id
+    for i, it in pairs(__items) do if it[1] == x then id = i end end
+    id = id or tonumber(x) or tonumber(tostring(x):match("item:(%d+)"))
+    local it = __items[id]
+    return id, "Armor", "Misc", it and it[5] or ""
   end,
   GetItemIconByID = function() return 132903 end,
   RequestLoadItemDataByID = function() end,
@@ -75,6 +85,8 @@ __listings = {
   {2589, 20, 100, "Dumper"},        -- 5c each, a vendor pays 13c: a vendor flip
   {2589, 20, 4000, "Sella"},
   {9999, 1, 250000, "Brann"},
+  {15000, 1, 50000, "Kal", 1019}, {15000, 1, 52000, "Mira", 1019},   -- of the Monkey: about 5g
+  {15000, 1, 12000, "Sella", 1020},                                  -- of the Eagle: 1g 20s
 }
 __posts, __cancels, __searches, __replicates = {}, {}, {}, 0
 __browseFull = false
@@ -92,7 +104,7 @@ C_AuctionHouse = {
     local it = __items[l[1]]
     return it[1], 132903, l[2], it[2], true, 60, 0, l[3], 1, l[3], 0, false, nil, l[4], l[4], 0, l[1], true
   end,
-  GetReplicateItemLink = function(i) local l = __listings[i + 1]; return l and link(l[1]) end,
+  GetReplicateItemLink = function(i) local l = __listings[i + 1]; return l and link(l[1], l[5]) end,
   SendBrowseQuery = function(q) __browseFull = false; __fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end,
   GetBrowseResults = function()
     local r = {{itemKey = {itemID = 14047}, minPrice = 9000, totalQuantity = 110}, {itemKey = {itemID = 12359}, minPrice = 5000, totalQuantity = 40}}
@@ -139,6 +151,8 @@ __bags = {[0] = {
   [2] = {itemID = 14047, stackCount = 7, quality = 1, hyperlink = link(14047)},
   [3] = {itemID = 9999, stackCount = 1, quality = 2, hyperlink = link(9999)},
   [4] = {itemID = 6948, stackCount = 1, quality = 1, isBound = true},  -- Hearthstone: bound, never listed
+}, [1] = {
+  [1] = {itemID = 15000, stackCount = 1, quality = 2, hyperlink = link(15000, 1019)},
 }}
 C_Container = {
   GetContainerNumSlots = function(bag) return __bags[bag] and 4 or 0 end,

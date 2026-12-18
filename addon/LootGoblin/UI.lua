@@ -205,7 +205,13 @@ NS.on("GET_ITEM_INFO_RECEIVED", function()
 end)
 
 -- ---------------------------------------------------------------- shared bits for pages
-local function nameOf(id) local n, _, q = NS.item(id); return NS.qhex(q) .. n .. "|r" end
+-- an item's name in its quality's colour; a suffix variant's name comes from its link ("Bandit Cinch of the Monkey")
+local function nameOf(id)
+  local n, _, q = NS.item(id)
+  local it = type(id) == "string" and NS.P.item(id)
+  local full = it and it.link and it.link:match("%[(.-)%]")
+  return NS.qhex(q) .. (full or n) .. "|r"
+end
 UI.nameOf = nameOf
 -- a card with a heading on a page: returns the card and the y below the heading
 function UI.section(pf, K, x, y, w, h, heading, note)

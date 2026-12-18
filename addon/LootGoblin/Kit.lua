@@ -327,10 +327,13 @@ function NS.makeKit()
       end
       r:SetScript("OnClick", function(self) if self.row and onClick then onClick(self.row) end end)
       r:SetScript("OnEnter", function(self)
-        local id = self.row and (self.row.id or self.row.itemID)
-        if id and GameTooltip and GameTooltip.SetItemByID then
-          GameTooltip:SetOwner(self, "ANCHOR_RIGHT"); GameTooltip:SetItemByID(id); GameTooltip:Show()
-        end
+        local id = self.row and (self.row.key or self.row.id or self.row.itemID)
+        if not (id and GameTooltip) then return end
+        local it = type(id) == "string" and NS.P.item(id)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if it and it.link and GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(it.link)
+        elseif GameTooltip.SetItemByID then GameTooltip:SetItemByID(NS.baseId(id)) end
+        GameTooltip:Show()
       end)
       r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       L.rows[i] = r

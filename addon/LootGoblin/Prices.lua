@@ -67,8 +67,8 @@ end
 P.cache = {}
 -- add what a scan saw for an item: market price (nil for a quick scan), the lowest other sellers ask, how many are
 -- listed in all and in how many auctions; full = from a full scan
-function P.add(id, market, lowest, qty, listings, full, t)
-  if type(id) ~= "number" then return end
+function P.add(id, market, lowest, qty, listings, full, t, link)
+  if id == nil then return end
   t = t or NS.now()
   local it = P.item(id, true)
   local day = NS.day(t)
@@ -88,6 +88,7 @@ function P.add(id, market, lowest, qty, listings, full, t)
   if qty then r[3] = qty end
   if listings then r[4] = listings end
   it.lo, it.q, it.n, it.seen = lowest or it.lo, qty or it.q, listings or it.n, t
+  if link and type(id) == "string" then it.link = link end
   P.cache[id] = nil
 end
 -- one live search (Sell page) saw this lowest price: today's lowest, nothing else
@@ -192,7 +193,13 @@ NS.on("LG_LOADED", function() P.prune() end)
 -- LootGoblin.API.v1.GetPrice(caller, itemID) -> Goblin value in copper, or nil
 -- LootGoblin.API.v1.GetLowest(caller, itemID) -> lowest price at the last scan and how many days ago, or nil
 -- LootGoblin.API.v1.GetInfo(caller, itemID) -> a copy of {value, days, lo, q, n, seen, trend}
-local function idArg(x) return NS.idOf(x) end
+-- (1.2.0) an item link with a random suffix gets that variant's price, or every variant's when it has none of its own
+local function idArg(x)
+  local k = NS.keyOf(x)
+  if k ~= nil and type(k) == "string" and not P.item(k) then return NS.baseId(k) end
+  return k
+end
+P.keyFor = idArg
 LootGoblin.API = LootGoblin.API or {}
 LootGoblin.API.v1 = {
   GetPrice = function(_, item) local id = idArg(item); return id and (P.value(id)) or nil end,

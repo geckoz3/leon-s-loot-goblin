@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6.0 (2026-12-18)
+- **Browse: buy several listings.** Shift-click a listing to pick every one from the cheapest up to it, or Ctrl-click
+  to add or remove one. Picked rows are highlighted.
+  - **Stackable goods:** How many becomes their total, and Buy, then Confirm, buys them all in one go.
+  - **Gear:** Buy shows how many auctions and their total. Then **Confirm 1 of 3**, **Confirm 2 of 3** and so on buy
+    them one click each, because the game only buys one auction per click. Chat says how many are bought so far.
+
 ## 2.5.0 (2026-12-18)
 - **Right-click to sell.** At the auction house, right-click an item in your bags: Loot Goblin opens Sell with that
   item picked and its price checked now, ready for Post. Items that can't be sold (bound ones, a Hearthstone) do what

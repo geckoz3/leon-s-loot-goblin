@@ -26,6 +26,10 @@ function GetRealmName() return "Forever" end
 function UnitFactionGroup() return "Alliance" end
 function GetTime() return 1000 end
 function IsShiftKeyDown() return __shift end
+function IsControlKeyDown() return __ctrl end
+-- (2.6.0) gear listings for an item search: {buyout, auctionID, yours}
+__gearRes = {{240000, 777}}
+__bids = {}
 ReloadUI = function() __reloaded = true end
 NUM_BAG_SLOTS = 4
 
@@ -151,13 +155,13 @@ C_AuctionHouse = {
     local rows = {{unitPrice = 9500, quantity = 20, numOwnerItems = 20}, {unitPrice = 9700, quantity = 40, numOwnerItems = 0}, {unitPrice = 9900, quantity = 10, numOwnerItems = 0}}
     return rows[i]
   end,
-  GetNumItemSearchResults = function() return 1 end,
-  GetItemSearchResultInfo = function(key, i) return {buyoutAmount = 240000, quantity = 1, containsOwnerItem = false, auctionID = 777} end,
+  GetNumItemSearchResults = function() return #__gearRes end,
+  GetItemSearchResultInfo = function(key, i) local g = __gearRes[i]; return g and {buyoutAmount = g[1], quantity = 1, containsOwnerItem = g[3] or false, auctionID = g[2]} end,
   -- buying: the price the game quotes for a commodity, then the purchase
   StartCommoditiesPurchase = function(id, q) __startedBuy = {id, q}; local u = __commodityPrice or 3000; __fire("COMMODITY_PRICE_UPDATED", u, u * q) end,
   ConfirmCommoditiesPurchase = function(id, q) __bought = {id, q}; __fire("COMMODITY_PURCHASE_SUCCEEDED") end,
   CancelCommoditiesPurchase = function() __cancelledBuy = true end,
-  PlaceBid = function(aid, amount) __bid = {aid, amount}; __fire("AUCTION_HOUSE_PURCHASE_COMPLETED", aid) end,
+  PlaceBid = function(aid, amount) __bid = {aid, amount}; table.insert(__bids, aid); __fire("AUCTION_HOUSE_PURCHASE_COMPLETED", aid) end,
   IsSellItemValid = function(loc) return __bags[loc.bag] and __bags[loc.bag][loc.slot] ~= nil end,
   GetItemCommodityStatus = function(loc) local s = __bags[loc.bag][loc.slot]; return __items[s.itemID][4] and 2 or 1 end,
   CalculateCommodityDeposit = function(id, dur, qty) return 15 * qty * dur end,

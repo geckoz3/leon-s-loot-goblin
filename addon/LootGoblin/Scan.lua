@@ -385,6 +385,16 @@ function B.start(d)
   if not d then return false, "pick a deal first" end
   if B.state then B.reset() end
   local id = NS.baseId(d.id)
+  if d.queue and #d.queue > 0 then
+    -- (2.6.0) several auctions picked on Browse: one Confirm click each (the game buys one per click)
+    local a = d.queue[1]
+    local sum = 0
+    for _, x in ipairs(d.queue) do sum = sum + x.buyout end
+    B.state = {deal = d, kind = "item", step = "confirm", id = id, q = a.q or 1, auctionID = a.auctionID, unit = a.u, total = a.buyout,
+      queue = d.queue, i = 1, sum = sum, spent = 0, got = 0}
+    NS.emit("LG_BUY")
+    return true
+  end
   if d.auctionID and d.buyout then
     -- (2.0.0) an auction picked on Browse: its listing is live already, so the first click goes straight to Confirm
     B.state = {deal = d, kind = "item", step = "confirm", id = id, q = d.q or 1, auctionID = d.auctionID, unit = d.u, total = d.buyout}
@@ -440,6 +450,23 @@ end
 local function bought()
   local st = B.state
   if not st then return end
+  if st.queue then
+    st.spent, st.got = st.spent + st.total, st.got + (st.q or 1)
+    local nx = st.queue[st.i + 1]
+    if nx then
+      -- (2.6.0) the next picked auction waits for its own Confirm click
+      st.i = st.i + 1
+      st.auctionID, st.unit, st.total, st.q, st.step = nx.auctionID, nx.u, nx.buyout, nx.q or 1, "confirm"
+      NS.say(string.format("bought %d of %d for %s; Confirm buys the next.", st.i - 1, #st.queue, NS.money(st.spent)))
+      NS.emit("LG_BUY")
+      return
+    end
+    B.state = nil
+    NS.say(string.format("bought %d auctions (%d %s) for %s.", #st.queue, st.got, (NS.item(st.id)), NS.money(st.spent)))
+    NS.emit("LG_BUY")
+    NS.emit("LG_BOUGHT", st.deal)
+    return
+  end
   local deals = NS.realm().deals
   for i = #deals, 1, -1 do if deals[i] == st.deal then table.remove(deals, i) end end
   B.state = nil

@@ -12,7 +12,7 @@ Opening the auction house opens Loot Goblin in place of the game's window (Setti
 
 | Page | What it's for |
 |---|---|
-| Browse | Search by name and category, an item's listings now, buy by quantity or by auction (Buy, then Confirm) |
+| Browse | Search by name and category (or shift-click an item), an item's listings now, buy by quantity or by auction, several at once (Buy, then Confirm) |
 | Overview | This auction house: items priced, last scans, the week's movers, the last 7 days from the Ledger |
 | Deals | Under your deal line of Goblin value or disenchant worth, and vendor flips; Buy, then Confirm |
 | Sell | Your bags with the price each would post at; live check; Max; Post, then the next item |

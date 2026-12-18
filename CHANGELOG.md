@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 (2026-12-18)
+- **Edges** in Settings > Look: **Rounded** (as before) or **Square** corners for the whole window: every card,
+  button, list, box and the window itself. Square draws sharp corners with a thin outline. Like the theme, a change
+  shows after Reload UI; the button reads Reload to apply until then.
+- **Theme** moved into the same **Look** card in Settings, above Edges.
+
 ## 1.0.0 (2026-12-18)
 The first version: an auction house addon for WoW: Forever in the spirit of Auctioneer, built for the modern auction
 house Forever runs, with the Soft Slate look of Leon's Academy.

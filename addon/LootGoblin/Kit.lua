@@ -66,9 +66,40 @@ function SK.place(t, pad)
   if pad then t:SetPoint("TOPLEFT", pad[1], pad[2]); t:SetPoint("BOTTOMRIGHT", pad[3], pad[4]) else t:SetAllPoints() end
 end
 function SK.tint(t, r, g, b, a) t:SetVertexColor(r, g, b, a or 1) end
+-- (1.1.0) Square edges (Settings > Look > Edges): every shape is a flat fill and every outline four 1px lines, so the
+-- whole window is square. Set once when the kit is built, like the theme: a change shows after Reload UI.
+-- The outline's lines answer to the same calls as one texture (colour, show, hide), so callers don't care which.
+function SK.lines(parent, layer, c, a, pad)
+  local L = {}
+  local x1, y1, x2, y2 = 0, 0, 0, 0
+  if pad then x1, y1, x2, y2 = pad[1], pad[2], pad[3], pad[4] end
+  for i, p in ipairs({{"TOPLEFT", x1, y1, "TOPRIGHT", x2, y1, "h"}, {"BOTTOMLEFT", x1, y2, "BOTTOMRIGHT", x2, y2, "h"},
+      {"TOPLEFT", x1, y1, "BOTTOMLEFT", x1, y2, "v"}, {"TOPRIGHT", x2, y1, "BOTTOMRIGHT", x2, y2, "v"}}) do
+    local t = parent:CreateTexture(nil, layer or "BORDER")
+    t:SetColorTexture(c[1], c[2], c[3], a or 1)
+    t:SetPoint(p[1], p[2], p[3]); t:SetPoint(p[4], p[5], p[6])
+    if p[7] == "h" then t:SetHeight(1) else t:SetWidth(1) end
+    L[i] = t
+  end
+  local proxy = {lines = L, square = true}
+  function proxy:SetColorTexture(r, g, b, al) for _, t in ipairs(self.lines) do t:SetColorTexture(r, g, b, al or 1) end end
+  proxy.SetVertexColor = proxy.SetColorTexture
+  function proxy:SetAlpha(al) for _, t in ipairs(self.lines) do t:SetAlpha(al) end end
+  function proxy:Show() for _, t in ipairs(self.lines) do t:Show() end end
+  function proxy:Hide() for _, t in ipairs(self.lines) do t:Hide() end end
+  function proxy:SetShown(on) if on then self:Show() else self:Hide() end end
+  return proxy
+end
 -- a rounded shape on parent, tinted c at alpha a; edge: the outline only (nil when the files aren't there yet)
 function SK.shape(parent, layer, c, a, r, edge, sub, pad)
   r = SK.snap(r)
+  if SK.square then
+    if edge then return SK.lines(parent, layer, c, a or c[4] or 1, pad) end
+    local f = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
+    f:SetColorTexture(c[1], c[2], c[3], a or c[4] or 1)
+    SK.place(f, pad)
+    return f
+  end
   local t = parent:CreateTexture(nil, layer or "BACKGROUND", nil, sub)
   local file = SK.media .. "r" .. r .. (edge and "e" or "")
   if SK.flat or t:SetTexture(file) == false then
@@ -107,6 +138,7 @@ function NS.makeKit()
   if NS.kit then return NS.kit end
   local TH = NS.themeOf(NS.cfg().theme)
   local A = TH[3]
+  SK.square = NS.cfg().edges == "square"
   local S = SK.slate
   local th = function(c) return SK.themed(c, A) end
   local C = {

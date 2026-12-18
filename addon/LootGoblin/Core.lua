@@ -99,6 +99,7 @@ end
 -- LootGoblinDB (account-wide) = {v, cfg, realms = {[realm key] = Prices.lua's and Ledger.lua's data}}
 NS.DEFAULTS = {
   theme = "undermine",
+  edges = "round",   -- "round" or "square": the whole window's corners (Settings > Look)
   tip = {value = true, low = true, listed = true, trend = true, vendor = true, sales = true},
   dealPct = 70,      -- a listing is a deal at or under this percent of its Goblin value
   dealMin = 5000,    -- and when it makes at least this much (copper) after the auction house's cut

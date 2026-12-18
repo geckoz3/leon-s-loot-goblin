@@ -390,12 +390,19 @@ UI.addPage("settings", "Settings", function(pf, K)
     b:SetPoint("TOPLEFT", 14, y); y = y - 24
   end
 
-  local th = UI.section(pf, K, 0, -310, W, UI.BH - 310, "Theme", "The accent and the slate's colour, the same themes as Leon's Academy. Shows after Reload UI.")
-  local prev = K.button(th, "<", 28, 24); prev:SetPoint("TOPLEFT", 14, -56)
+  local th = UI.section(pf, K, 0, -310, W, UI.BH - 310, "Look", "Your theme's colour and the window's corners, for the whole window. A change shows after Reload UI.")
+  local tl = K.label(th, "Theme"); tl:SetPoint("TOPLEFT", 14, -58)
+  local prev = K.button(th, "<", 28, 24); prev:SetPoint("TOPLEFT", 14, -74)
   local name = K.text(th, 14, C.text, K.BOLD); name:SetPoint("LEFT", prev, "RIGHT", 12, 0); name:SetWidth(200)
   local nextB = K.button(th, ">", 28, 24); nextB:SetPoint("LEFT", prev, "RIGHT", 224, 0)
-  local reload = K.button(th, "Reload UI", 110, 24, true); reload:SetPoint("LEFT", nextB, "RIGHT", 16, 0)
+  local reload = K.button(th, "Reload UI", 130, 24, true); reload:SetPoint("LEFT", nextB, "RIGHT", 16, 0)
   reload:SetScript("OnClick", function() if ReloadUI then ReloadUI() end end)
+  UI.reloadBtn = reload
+  -- (1.1.0) rounded or square corners for every card, button, list and box
+  local el = K.label(th, "Edges"); el:SetPoint("TOPLEFT", 14, -112)
+  UI.edgeSeg = K.seg(th, {{"round", "Rounded", "Soft rounded corners, the Soft Slate look."}, {"square", "Square", "Sharp square corners and 1px outlines."}},
+    function() return cfg().edges end, function(v) cfg().edges = v; UI.themeName() end, 90)
+  UI.edgeSeg:SetPoint("TOPLEFT", 14, -128)
   local function step(d)
     local cur = 1
     for i, t in ipairs(NS.THEMES) do if t[1] == cfg().theme then cur = i end end
@@ -406,7 +413,8 @@ UI.addPage("settings", "Settings", function(pf, K)
   function UI.themeName()
     local t = NS.themeOf(cfg().theme)
     name:SetText(t[2]); name:SetTextColor(t[3][1], t[3][2], t[3][3])
-    reload:SetLabel(t[1] == K.theme[1] and "Reload UI" or "Reload to apply")
+    local same = t[1] == K.theme[1] and (cfg().edges == "square") == (NS.skin.square and true or false)
+    reload:SetLabel(same and "Reload UI" or "Reload to apply")
   end
   prev:SetScript("OnClick", function() step(-1) end)
   nextB:SetScript("OnClick", function() step(1) end)

@@ -164,7 +164,7 @@ check("quick scan pages through, keeps the full scan's market, updates the lowes
 L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
 lines = " / ".join(L.eval("GameTooltip.lines").values())
 plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lines)
-check("tooltip: Buy at (the cheap day, 98s), Sell at, lowest, listed, vendor", all(s in plain for s in ["Buy at || 98s", "Sell at || 1g", "Lowest now || 90s", "Listed", "Vendor || 4s"]), plain)
+check("tooltip: Snatch at (70% of 1g, 70s), Goblin worth, lowest, listed, vendor", all(s in plain for s in ["Snatch at || 70s", "Goblin worth || 1g", "Lowest now || 90s", "Listed", "Vendor || 4s"]), plain)
 check("(2.13.0) the old single price line is gone from the tooltip", "Goblin value" not in plain, plain)
 lua(L, "NS.cfg().tip.vendor = false", ns)
 L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
@@ -175,10 +175,10 @@ L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTool
 check("no lines for an item never seen", L.eval("GameTooltip.lines") is None)
 L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 15000, hyperlink = __mklink(15000, 1020)})")
 plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
-check("tooltip for a suffix variant: its own price, rough (one day of scans)", "Sell at || 1g 20s" in plain and "rough" in plain, plain)
+check("tooltip for a suffix variant: its own price, rough (one day of scans)", "Goblin worth || 1g 20s" in plain and "rough" in plain, plain)
 L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 15000, hyperlink = __mklink(15000, 1021)})")
 plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
-check("tooltip for an unseen suffix: every variant's price, marked", "Sell at (any suffix)" in plain and "Buy at (any suffix)" in plain, plain)
+check("tooltip for an unseen suffix: every variant's price, marked", "Goblin worth (any suffix)" in plain and "Snatch at (any suffix)" in plain, plain)
 
 # ---------------------------------------------------------------- 6. selling
 rows = lua(L, "local out = {}; for _, r in ipairs(NS.sell.bagItems()) do table.insert(out, r.id .. 'x' .. r.count) end; return table.concat(out, ',')", ns)
@@ -289,7 +289,7 @@ check("Database: the x empties the box, brings back the priced items, hides itse
 check("Database: the x sits at the right end of the box, and the text stops short of it", lua(L, "local x = NS.db.clearBtn; local p = x.points[1]; local e = NS.db.box.points[2]; return p[1], p[3], p[4], e[1], e[4]", ns) == ("RIGHT", "RIGHT", -4, "BOTTOMRIGHT", -28))
 # (2.14.0) item level on the Database, Deals and tooltips
 lua(L, "NS.db.box:SetText(''); NS.db.dirty = true; NS.ui.refresh()", ns)
-check("Database: Item, iLvl, Sell at and Lowest titles sort", lua(L, "local out = {}; for _, b in ipairs(NS.db.list.heads) do table.insert(out, b.col.sort) end; return table.concat(out, ',')", ns) == "name,ilvl,sell,low")
+check("Database: Item, iLvl, Goblin worth and Lowest titles sort", lua(L, "local out = {}; for _, b in ipairs(NS.db.list.heads) do table.insert(out, b.col.sort) end; return table.concat(out, ',')", ns) == "name,ilvl,sell,low")
 r = lua(L, "NS.db.sortKey, NS.db.sortDesc = 'ilvl', true; local t = NS.db.sorted({2589, 914, 9999, 14047}); return table.concat(t, ',')", ns)
 check("Database: sort by item level, highest first, items without one last in the order they had", r == "9999,914,2589,14047", r)
 r = lua(L, "NS.db.sortDesc = false; local t = NS.db.sorted({2589, 9999, 914}); return table.concat(t, ',')", ns)
@@ -828,15 +828,15 @@ lua(L9, "for _, r in ipairs(NS.ui.guideList.rows) do local w = rawget(r, 'row');
 r = lua(L9, "return NS.ui.guideTitle:GetText(), NS.ui.guideRows[4][1]:GetText()", ns9)
 check("picking a topic shows its features", r == ("Sell", "Max"), r)
 
-# (2.13.0) Buy at and Sell at. Linen: 5 days of one listing each (weights 1, 0.8, 0.64, 0.51, 0.41), the oldest 50 times
-# the usual (a bad scan, set aside): asking price 1s, the cheap-day price 90c
+# (2.13.0) Snatch at and Goblin worth. Linen: 5 days of one listing each (weights 1, 0.8, 0.64, 0.51, 0.41), the oldest 50 times
+# the usual (a bad scan, set aside): asking price 1s
 LS, nss = boot('{marketLowest = true, realms = {["Forever-Alliance"] = {items = {[2589] = {d = {[%d] = {100, 100, 5, 1, 1, 1}, [%d] = {120, 120, 5, 1, 1, 1}, [%d] = {80, 80, 5, 1, 1, 1}, [%d] = {90, 90, 5, 1, 1, 1}, [%d] = {5000, 5000, 5, 1, 1, 1}}}}}}}' % (DAY, DAY - 1, DAY - 2, DAY - 3, DAY - 4))
 r = lua(LS, "local v, d = NS.P.value(2589); return NS.P.buy(2589), v, d", nss)
-check("Buy at is the low quarter (90c), Sell at the middle (1s), resting on 4 days: the 50s day is set aside", r == (90, 100, 4), r)
+check("Goblin worth the middle (1s), resting on 4 days: the 50s day is set aside; Snatch at is 70% of it (70c)", r == (70, 100, 4), r)
 r = LS.eval("LootGoblin.API.v1.GetBuyPrice('t', 2589), LootGoblin.API.v1.GetSellPrice('t', 2589), LootGoblin.API.v1.GetPrice('t', 2589)")
-check("public API: GetBuyPrice and GetSellPrice are new; GetPrice is Sell at", r == (90, 100, 100), r)
+check("public API: GetBuyPrice and GetSellPrice are new; GetPrice is Goblin worth", r == (70, 100, 100), r)
 r = LS.eval("(function() local i = LootGoblin.API.v1.GetInfo('t', 2589); return i.buy, i.sell, i.value, i.fromSales end)()")
-check("public API: GetInfo has buy and sell, value is still the one price (Sell at)", r == (90, 100, 100, False), r)
+check("public API: GetInfo has buy and sell, value is still the one price (Goblin worth)", r == (70, 100, 100, False), r)
 r = lua(LS, "return NS.P.weight({100, 100, 5, 4, 1, nil}, 0), NS.P.weight({100, 100, 5, 4, 1, 1}, 1), NS.P.weight({100, 100, 5, 400, 1, 1}, 0)", nss)
 check("a day counts more with more listings (up to 5 times), 0.8 a day back, half for a quick scan", r == (1.0, 1.6, 5.0), r)
 # sales: two full scans an hour apart. Gone: one of A's 1s, B's 1s 5c stack (nothing cheaper stayed up), C's 3s (A's
@@ -847,13 +847,13 @@ __n = NS.P.sales({[2589] = {list = {{100, 1, false, 'A'}, {98, 3, false, 'D'}}}}
 r = lua(LS, "local s = NS.P.item(2589).s[NS.day()]; local o = {}; for _, x in ipairs(s) do o[#o + 1] = x[1] .. 'x' .. x[2] end; table.sort(o); return __n, table.concat(o, ','), NS.realm().salesSeen", nss)
 check("what sold between two full scans: A's 1s and B's stack of 5, not C's dear one, not yours", r == (2, "100x1,105x5", 2), r)
 r = lua(LS, "local i = NS.P.info(2589); return i.sell, i.fromSales, i.sales", nss)
-check("two sales aren't enough: Sell at stays the asking price", r == (100, False, 2), r)
+check("two sales aren't enough: Goblin worth stays the asking price", r == (100, False, 2), r)
 lua(LS, "NS.ledger.add('sold', 2589, 'Linen Cloth', 4, 480, 24)", nss)
 r = lua(LS, "local i = NS.P.info(2589); return i.sell, i.fromSales, i.sales, i.buy", nss)
-check("your own sale from the mail is the third: Sell at is now from sales (1s 5c, the stack of 5 counts most)", r == (105, True, 3, 90), r)
+check("your own sale from the mail is the third: Goblin worth is now from sales (1s 5c, the stack of 5 counts most); Snatch at follows it", r == (105, True, 3, 73), r)
 LS.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 2589})")
 plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(LS.eval("GameTooltip.lines").values()))
-check("tooltip says Sell at comes from 3 sales", "Buy at || 90c" in plain and "from 3 sales" in plain, plain)
+check("tooltip says Goblin worth comes from 3 sales", "Snatch at || 73c" in plain and "from 3 sales" in plain, plain)
 r = lua(LS, "return NS.P.sales({[2589] = {list = {{98, 3, false, 'D'}}}}, NS.now() + 5 * 3600), NS.P.sales({}, NS.now() + 5 * 3600 + 60)", nss)
 check("no sales counted from scans over 4 hours apart, or from a scan that read under half as many listings", r == (0, 0), r)
 lua(LS, "NS.P.add(3000, 500, 500, 10, 2, true); NS.P.item(4000, true).d[NS.day() - 5] = {700, 700, 10, 5, 1, 1}; NS.P.cache = {}", nss)

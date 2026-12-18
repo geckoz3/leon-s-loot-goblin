@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.15.0 (2026-12-18)
+- **Goblin worth and Snatch at, in place of Sell at and Buy at.** The two prices from 2.13.0 get names that fit a loot
+  goblin, and the buy price now says what you asked for: a buy you can resell at a good profit.
+  - **Goblin worth** (was Sell at): what the item really sells for, the middle of real sales seen between full scans and
+    your own sales, or the asking price until 3 sales are seen. Post near it. Nothing about how it's worked out changed.
+  - **Snatch at** (was Buy at): buy at or under this and resell at Goblin worth for a good profit after the 5% cut. It's
+    your Deal line (Settings) of Goblin worth: at 80%, reselling at Goblin worth makes about 19% more than you paid,
+    after the cut; at 70%, about 36%. It used to be the price the item drops to on a cheap day, which said nothing about
+    profit. Change the Deal line and Snatch at follows at once.
+  - Deals and the tooltip now agree: a deal is a listing at or under Snatch at that makes money after the cut.
+  - Browse's Value column is the lowest price as a share of Snatch at: 100% or under is a buy that resells at a good
+    profit.
+  - Tooltips, Browse, Sell, the Database, Settings hints, the Guide and `/goblin price` use the new names. The Goblin
+    worth columns on Sell and the Database are a little wider to fit the name.
+- **Leon's Academy** reads the same price as before (Goblin worth). `GetBuyPrice` now returns Snatch at.
+
 ## 2.14.0 (2026-12-18)
 - **Item level on Browse.** A new **iLvl** column, between Item and Lowest, shows each piece of gear's item level.
   Reagents, trade goods, consumables, gems and the rest show nothing there: their level means nothing to a buyer.

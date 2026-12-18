@@ -9,7 +9,7 @@ with the same look.
   browse categories, see listings and buy, all in one window, with the game's own window a click away.
 
 - **Full scan** of the whole auction house, as often as the game allows, without freezing your game.
-- **Buy at and Sell at** on every tooltip: the price an item drops to on a cheap day, and what it really sells for,
+- **Snatch at and Goblin worth** on every tooltip: a price to buy at for a good resale profit, and what it really sells for,
   from the sales your scans spot and your own sales over the last 14 days. One bargain stack or a wall of overpriced
   ones can't fool them.
 - **Deals**: bargains under value or under their disenchant worth, and items a vendor pays more for. Buy them right

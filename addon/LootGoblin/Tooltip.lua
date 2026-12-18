@@ -16,14 +16,14 @@ function T.lines(id, count)
   local i = NS.P.info(key)
   local out = {}
   local vendor = select(4, NS.item(id)) or 0
-  -- (2.13.0) two prices: Buy at (the price it drops to on a cheap day) and Sell at (what it really sells for)
+  -- (2.15.0) two prices: Snatch at (a buy that resells at a good profit) and Goblin worth (what it really sells for)
   if cfg.value and i.sell then
     local tag = any and " (any suffix)" or ""
     local note = NS.P.note(i)
-    if i.buy then table.insert(out, {"Buy at" .. tag, NS.money(i.buy) .. note}) end
+    if i.buy then table.insert(out, {"Snatch at" .. tag, NS.money(i.buy) .. note}) end
     local right = NS.money(i.sell)
     if count and count > 1 and IsShiftKeyDown and IsShiftKeyDown() then right = right .. NS.C.grey .. "  x" .. count .. " = |r" .. NS.money(i.sell * count) end
-    table.insert(out, {"Sell at" .. tag, right .. (i.fromSales and (NS.C.grey .. "  from " .. i.sales .. " sales|r") or note)})
+    table.insert(out, {"Goblin worth" .. tag, right .. (i.fromSales and (NS.C.grey .. "  from " .. i.sales .. " sales|r") or note)})
   end
   if cfg.low and i.lo then table.insert(out, {"Lowest now", NS.money(i.lo) .. NS.C.grey .. "  " .. NS.ago(i.seen) .. "|r"}) end
   if cfg.listed and i.q then

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.0 (2026-12-18)
+- **Charts: 24 hours.** A new range, first on the row: the last 24 hours, hour by hour. Every hour you scanned in is a
+  point (the latest scan that hour), so a single day of scans already draws a line. It works for an item, a category,
+  the whole market and your gold. Rest the mouse on an hour for its numbers.
+  - Hours count from this version on: scans before it were kept by the day only.
+
 ## 2.6.0 (2026-12-18)
 - **Browse: buy several listings.** Shift-click a listing to pick every one from the cheapest up to it, or Ctrl-click
   to add or remove one. Picked rows are highlighted.

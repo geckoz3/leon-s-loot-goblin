@@ -71,7 +71,8 @@ NS.GUIDE = {
     {"A category, Whole market", "A price index: every item's price against its usual, 100 on the range's first day. 108 means 8% dearer."},
     {"Your gold", "Sales after the cut and buys each day, from the Ledger."},
     {"Shift-click", "Shift-click an item while Charts is open to chart it."},
-    {"Range and numbers", "7, 14, 30 or 90 days (prices are kept 90 days). Rest the mouse on a day for its numbers."},
+    {"Range and numbers", "24 hours, 7, 14, 30 or 90 days (prices are kept 90 days). Rest the mouse on a day for its numbers."},
+    {"24 hours", "Today hour by hour: each hour you scanned is a point (the latest scan that hour), so one day of scans already draws a line."},
   }},
   {"Tooltips", "Prices on every item tooltip.", {
     {"Goblin value", "What the item lists for: each day's lowest normal price (bargains under half the usual set aside, yours left out), the middle of the last 14 days. One day of scans: that day's price."},

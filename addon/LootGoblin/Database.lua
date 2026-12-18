@@ -263,18 +263,19 @@ function CH.build()
   return {{name = "Price index", values = idx, color = C.line, fmt = function(v) return string.format("%.0f", v) end},
     {name = "Listed", values = listed, color = C.mute, bar = true, fmt = function(v) return tostring(v) end}},
     {fmt = function(v) return string.format("%.0f", v) end, labels = labels, left = labels[1], right = labels[#labels],
-      empty = "Not enough yet: an index needs 3 items with prices on 2 days or more in the range."}
+      empty = days == 1 and "Not enough yet: an index needs 3 items with prices in 2 different hours today (scan again in an hour)."
+        or "Not enough yet: an index needs 3 items with prices on 2 days or more in the range."}
 end
 -- one line under the chart: where the first price went to by the last
 function CH.summary(series, opt)
   local s = series[opt and opt.main or 1]
   if not s then return "" end
   local a, b
-  for i = 1, CH.days do if s.values[i] then a = a or s.values[i]; b = s.values[i] end end
+  for i = 1, (opt and opt.labels and #opt.labels or CH.days) do if s.values[i] then a = a or s.values[i]; b = s.values[i] end end
   if not (a and b) then return "" end
   local fm = s.fmt or function(v) return NS.money(v, true) end
   local ch = a > 0 and math.floor((b / a - 1) * 100 + 0.5) or 0
-  return string.format("%s: %s to %s (%s%d%%) over %d days", s.name, fm(a), fm(b), ch >= 0 and "+" or "", ch, CH.days)
+  return string.format("%s: %s to %s (%s%d%%) over %s", s.name, fm(a), fm(b), ch >= 0 and "+" or "", ch, CH.days == 1 and "24 hours" or (CH.days .. " days"))
 end
 function CH.pick(text)
   local rows = DB.search(text, 1)
@@ -290,8 +291,8 @@ UI.addPage("charts", "Charts", function(pf, K)
   CH.subSeg = K.seg(top, {{"item", "An item"}, {"cat", "A category"}, {"market", "Whole market"}, {"gold", "Your gold"}},
     function() return CH.subject end, function(v) CH.subject = v; UI.refresh() end, 104)
   CH.subSeg:SetPoint("TOPLEFT", 12, -12)
-  CH.daySeg = K.seg(top, {{7, "7 days"}, {14, "14 days"}, {30, "30 days"}, {90, "90 days"}},
-    function() return CH.days end, function(v) CH.days = v; UI.refresh() end, 66)
+  CH.daySeg = K.seg(top, {{1, "24 hours"}, {7, "7 days"}, {14, "14 days"}, {30, "30 days"}, {90, "90 days"}},
+    function() return CH.days end, function(v) CH.days = v; UI.refresh() end, 62)
   CH.daySeg:SetPoint("TOPRIGHT", -12, -12)
   -- the item box (An item)
   local holder = CreateFrame("Frame", nil, top)

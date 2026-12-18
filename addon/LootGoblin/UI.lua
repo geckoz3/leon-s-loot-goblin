@@ -363,12 +363,14 @@ UI.addPage("overview", "Overview", function(pf, K)
   end
 end, function()
   local r = NS.realm()
-  NS.scan.recheckSaved(r)
+  NS.scan.confirmDeals(r)
   UI.ov.realm:SetText(NS.realmKey())
   UI.ov.items:SetText(tostring(NS.P.count()))
   UI.ov.full:SetText(NS.ago(r.lastFull))
   UI.ov.quick:SetText(NS.ago(r.lastScan))
-  UI.ov.deals:SetText(tostring(#r.deals) .. (r.dealsAt and (" (" .. NS.ago(r.dealsAt) .. ")") or ""))
+  local nd = 0
+  for _, d in ipairs(r.deals) do if NS.scan.showable(d) then nd = nd + 1 end end
+  UI.ov.deals:SetText(tostring(nd) .. (r.dealsAt and (" (" .. NS.ago(r.dealsAt) .. ")") or ""))
   UI.movers:SetData(NS.P.movers(8), "No trends yet: they need a few days of scans.")
   local s = NS.ledger.sum(7)
   for _, k in ipairs({"income", "spent", "net", "cut", "deposits"}) do UI.ovl[k]:SetText(NS.money(s[k])) end
@@ -416,8 +418,8 @@ UI.addPage("deals", "Deals", function(pf, K)
   UI.buyCancel:SetScript("OnClick", function() NS.buy.reset(); UI.refresh() end)
 end, function()
   local out = {}
-  NS.scan.recheckSaved(NS.realm())
-  for _, d in ipairs(NS.realm().deals) do if UI.dealKind == "all" or d.kind == UI.dealKind then table.insert(out, d) end end
+  NS.scan.confirmDeals(NS.realm())
+  for _, d in ipairs(NS.realm().deals) do if NS.scan.showable(d) and (UI.dealKind == "all" or d.kind == UI.dealKind) then table.insert(out, d) end end
   UI.dealSeg:Sync()
   local still = false
   for _, d in ipairs(out) do if d == UI.dealPick then still = true end end

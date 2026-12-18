@@ -121,19 +121,42 @@ function S.vendorDoubt(d, b)
   end
   return n >= S.VFLIP_N and under * 2 >= total
 end
--- (2.11.1) deals saved before 2.11.1 are checked once against today's Sell at, so a doubted vendor flip from an
--- older scan doesn't wait for the next full scan to go
-function S.recheckSaved(r)
-  if r.vflip then return end
-  r.vflip = 1
+-- (2.13.1) What a vendor pays, from the game only: its item info's sell price, once the game has the item loaded; nil
+-- until then (and the game is asked to load it). The built-in data's vendor prices are the original game's as the
+-- item database has them, and some are wrong on Forever: Glowing Scorpid Blood is 20s 80c in the data and about 11s
+-- in the game. During a full scan most items aren't loaded yet, so NS.item gave the data's price and Deals showed
+-- flips that weren't. A vendor flip is now never shown on the data's price alone.
+function S.gameVendor(id)
+  id = NS.baseId(id)
+  if type(id) ~= "number" then return nil end
+  local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local name, _, _, _, _, _, _, _, _, _, vendor = NS.V(gi, id)
+  if name and type(vendor) == "number" then return vendor end
+  local req = C_Item and C_Item.RequestLoadItemDataByID
+  if req then NS.V(req, id) end
+  return nil
+end
+-- (2.13.1) a vendor flip checked against the game's own vendor price: true (a flip at that price; its Worth and
+-- profit now use it), false (not a flip) or nil (the game hasn't loaded the item yet: hidden until it has)
+function S.confirmVendor(d)
+  if d.vok then return true end
+  local g = S.gameVendor(d.id)
+  if g == nil then return nil end
+  if g ~= d.vendor then d.vendor, d.profit = g, (g - (d.u or 0)) * (d.q or 1) end
+  if g <= (d.u or 0) or S.vendorDoubt(d) then return false end
+  d.vok = true
+  return true
+end
+-- (2.13.1) saved vendor flips not yet checked against the game are checked (Deals and Overview call this on every
+-- redraw, and the game's item info arriving redraws them); the ones that aren't flips go
+function S.confirmDeals(r)
   for k = #r.deals, 1, -1 do
     local d = r.deals[k]
-    if d.kind == "vendor" then
-      local v = NS.P.value(d.id)
-      if (v and v < (d.vendor or 0)) or S.vendorDoubt({vendor = d.vendor, v = d.v}) then table.remove(r.deals, k) end
-    end
+    if d.kind == "vendor" and not d.vok and S.confirmVendor(d) == false then table.remove(r.deals, k) end
   end
 end
+-- a deal ready to show: anything but a vendor flip the game hasn't confirmed yet
+function S.showable(d) return d.kind ~= "vendor" or d.vok == true end
 -- read every listing; split over frames, CHUNK at a time
 function S.readReplicate()
   local num = NS.V(AH("GetNumReplicateItems")) or 0
@@ -253,12 +276,12 @@ function S.store(by, deals, full)
     for _ in pairs(suspects) do d.suspects = d.suspects + 1 end
   end
   if full then
-    -- (2.11.1) drop vendor flips the market says can't be real (S.vendorDoubt)
+    -- (2.11.1) drop vendor flips the market says can't be real (S.vendorDoubt), and (2.13.1) those the game's own
+    -- vendor price says aren't flips (S.confirmVendor); ones the game hasn't loaded yet wait, hidden
     for k = #deals, 1, -1 do
       local d = deals[k]
-      if d.kind == "vendor" and S.vendorDoubt(d, by[d.id]) then table.remove(deals, k) end
+      if d.kind == "vendor" and (S.vendorDoubt(d, by[d.id]) or S.confirmVendor(d) == false) then table.remove(deals, k) end
     end
-    NS.realm().vflip = 1
     table.sort(deals, function(a, b) return a.profit > b.profit end)
     local keep = {}
     for k = 1, math.min(300, #deals) do keep[k] = deals[k] end

@@ -112,7 +112,7 @@ deals = lua(L, "local out = {}; for _, d in ipairs(NS.realm().deals) do table.in
 check("deals: the 30s Runecloth (profit 65s x 20) and the 5c Linen a vendor pays 13c for; not your own stack",
       deals == "14047:value:3000:130000,2589:vendor:5:160", deals)
 # (2.11.1) vendor flips the market says can't be real
-check("no vendor flip from Glowing Scorpid Blood: over a thousand listed by four sellers at 16s 53c, all under its 20s 80c vendor price",
+check("no vendor flip from Glowing Scorpid Blood: it vendors for 11s 80c in game, not the data's 20s 80c, and sells at 16s 53c",
       "19933" not in deals, deals)
 check("no vendor flip from Peacebloom: its Goblin value (12s) was already under its 15s vendor price before the scan",
       "2447" not in deals, deals)
@@ -126,6 +126,17 @@ r = lua(L, "return NS.scan.vendorDoubt({vendor = 13, v = nil}, {list = {{5, 20},
 check("your own listings don't count toward doubting a flip", r is False, r)
 r = lua(L, "return NS.scan.vendorDoubt({vendor = 13, v = 12}, nil), NS.scan.vendorDoubt({vendor = 0}, nil)", ns)
 check("a Goblin value under the vendor price, or no vendor price at all, is never a flip", r == (True, True), r)
+# (2.13.1) a vendor flip uses the game's own vendor price, never the built-in data's alone
+check("the built-in data says 20s 80c for Glowing Scorpid Blood (wrong on Forever)", lua(L, "return NS.db.get(19933).vendor", ns) == 2080)
+L.execute("__uncached[19933] = true; __noLoad = true")
+r = lua(L, "NS.scan.vc = {}; local d = NS.scan.dealOf(19933, 1653, 290); return d and d.kind, d and d.vendor, NS.scan.confirmVendor(d), NS.scan.showable(d)", ns)
+check("an item the game hasn't loaded: the data's 20s 80c makes a candidate, but it isn't confirmed or shown", r == ("vendor", 2080, None, False), r)
+L.execute("__noLoad = false; __uncached[19933] = nil")
+r = lua(L, "local d = {id = 19933, u = 1653, q = 290, kind = 'vendor', vendor = 2080, profit = 123830}; return NS.scan.confirmVendor(d), d.vendor", ns)
+check("once the game has it: 11s 80c, so 16s 53c each is no flip", r == (False, 1180), r)
+r = lua(L, "local d = {id = 19933, u = 1000, q = 10, kind = 'vendor', vendor = 2080, profit = 10800}; return NS.scan.confirmVendor(d), d.vendor, d.profit, NS.scan.showable(d)", ns)
+check("a real flip under the game's price: Worth and profit use 11s 80c (1s 80c x 10)", r == (True, 1180, 1800, True), r)
+check("Linen's flip is confirmed by the game's 13c", lua(L, "for _, d in ipairs(NS.realm().deals) do if d.id == 2589 then return d.vok end end", ns) is True)
 check("deals survive a reload (saved)", lua(L, "return #LootGoblinDB.realms['Forever-Alliance'].deals", ns) == 2)
 check("scan done said in chat", "full scan done: 10 items priced, 2 deals" in chat(L), chat(L)[-300:])
 
@@ -669,17 +680,20 @@ check("prices and ledger saved under -Alliance move to Doomhowl-Alliance", lua(L
 L4.execute("GetNormalizedRealmName = nil; UnitFullName = nil")
 check("no realm name anywhere: Forever", lua(L4, "return NS.realmKey()", ns4) == "Forever-Alliance")
 
-# (2.11.1) vendor flips saved by an older version are checked once: one whose item sells under its vendor price goes,
-# one the market doesn't contradict stays, and a full scan after that isn't second-guessed
+# (2.13.1) saved vendor flips are checked against the game's own vendor price: Glowing Scorpid Blood goes, Linen stays
 L10, ns10 = boot("""{marketLowest = true, realms = {["Forever-Alliance"] = {items = {
   [19933] = {d = {[%d] = {1653, 1653, 1083, 4, 1, 1}}}}, deals = {
   {id = 19933, u = 1653, q = 290, kind = "vendor", vendor = 2080, profit = 123830},
   {id = 2589, u = 5, q = 20, kind = "vendor", vendor = 13, profit = 160}}}}}""" % DAY)
 lua(L10, "NS.ui.toggle(true); NS.ui.open('deals'); NS.ui.dealKind = 'vendor'; NS.ui.refresh()", ns10)
 r = lua(L10, "local out = {}; for _, d in ipairs(NS.realm().deals) do table.insert(out, d.id) end; return table.concat(out, ','), #NS.ui.dealList.data, NS.realm().vflip", ns10)
-check("saved Glowing Scorpid Blood flips (sold at 16s 53c, vendor price 20s 80c) are dropped once; the Linen flip stays", r == ("2589", 1, 1), r)
-lua(L10, "table.insert(NS.realm().deals, {id = 19933, u = 1653, q = 290, kind = 'vendor', vendor = 2080, profit = 123830}); NS.ui.refresh()", ns10)
-check("the saved check runs only once", lua(L10, "return #NS.realm().deals", ns10) == 2)
+check("saved Glowing Scorpid Blood flips (sold at 16s 53c, vendors for 11s 80c) are dropped; the Linen flip stays", r[0] == "2589" and r[1] == 1, r)
+L10.execute("__uncached[19933] = true; __noLoad = true")
+lua(L10, "table.insert(NS.realm().deals, {id = 19933, u = 1000, q = 10, kind = 'vendor', vendor = 2080, profit = 10800}); NS.ui.refresh()", ns10)
+check("(2.13.1) a saved flip the game hasn't loaded stays saved but isn't listed", lua(L10, "return #NS.realm().deals, #NS.ui.dealList.data", ns10) == (2, 1))
+L10.execute("__noLoad = false; __uncached[19933] = nil; __fire('GET_ITEM_INFO_RECEIVED', 19933); __runTimers()")
+r = lua(L10, "local d = NS.realm().deals[2]; return #NS.ui.dealList.data, d.vendor, d.profit", ns10)
+check("(2.13.1) when the game's item info arrives it's listed at the game's 11s 80c", r == (2, 1180, 1800), r)
 
 # (2.0.1) players on the old defaults (1 silver, whole silver) move to 1 copper, exact prices, once; a choice stays
 L5, ns5 = boot('{cfg = {undercut = "silver", roundSilver = true}}')

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.13.1 (2026-12-18)
+- **Vendor flips use the game's own vendor price.** Glowing Scorpid Blood showed as flips worth about 12g each, at
+  20s 80c a vendor. It vendors for about 11s, as its tooltip says, and was selling at 16s 53c: no flip at all.
+  - Where 20s 80c came from: the built-in item data, which has the wrong price for this item. During a full scan the
+    game hasn't loaded most items yet, so Loot Goblin fell back to the data's price, while the tooltip (item loaded)
+    showed the game's.
+  - Now a listing is only a vendor flip at the price the game itself gives. A flip whose item the game hasn't loaded
+    yet stays hidden until it has, then shows with the game's price in Worth and Profit, or goes if it isn't a flip.
+  - Flips saved from earlier scans are checked the same way when you open Deals or the Overview.
+  - Details: `S.gameVendor`, `S.confirmVendor`, `S.confirmDeals` and `S.showable` in Scan.lua, used by `S.store` and
+    the Deals and Overview pages. 2.11.1's `S.recheckSaved` is replaced; its market check (`S.vendorDoubt`) stays as a
+    second guard.
+
 ## 2.13.0 (2026-12-18)
 - **Buy at and Sell at, in place of the one Goblin value.** The Goblin value was each day's cheapest normal listing,
   the middle of 14 days: what sellers ask, not what items sell for. Now every item has two prices:

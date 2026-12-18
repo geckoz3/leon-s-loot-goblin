@@ -99,6 +99,40 @@ function S.dealOf(id, unit, qty)
   end
   return nil
 end
+-- (2.11.1) Can a vendor flip be trusted? The vendor price comes from the game's item info, or the built-in data, and
+-- on Forever it can be more than a vendor really pays: Glowing Scorpid Blood says 20s 80c, yet over a thousand were
+-- listed at 16s 53c by several sellers. Nobody lists that much under what a vendor pays, so when the market says
+-- otherwise the vendor price is the wrong number and the listings aren't flips. A flip is doubted when:
+--  * the Goblin value from before this scan (d.v) is already under the vendor price: it has sold under it for days, or
+--  * at least VFLIP_N listings by other sellers are under it and they hold at least half of what others have listed.
+-- A real flip is one cheap listing, or a few, among a market that sits above what a vendor pays.
+S.VFLIP_N = 3
+function S.vendorDoubt(d, b)
+  if not (d and d.vendor and d.vendor > 0) then return true end
+  if d.v and d.v < d.vendor then return true end
+  if not (b and b.list) then return false end
+  local under, n, total = 0, 0, 0
+  for _, l in ipairs(b.list) do
+    if not l[3] then
+      total = total + (l[2] or 1)
+      if l[1] < d.vendor then under, n = under + (l[2] or 1), n + 1 end
+    end
+  end
+  return n >= S.VFLIP_N and under * 2 >= total
+end
+-- (2.11.1) deals saved before 2.11.1 are checked once against today's Goblin value, so a doubted vendor flip from an
+-- older scan doesn't wait for the next full scan to go
+function S.recheckSaved(r)
+  if r.vflip then return end
+  r.vflip = 1
+  for k = #r.deals, 1, -1 do
+    local d = r.deals[k]
+    if d.kind == "vendor" then
+      local v = NS.P.value(d.id)
+      if (v and v < (d.vendor or 0)) or S.vendorDoubt({vendor = d.vendor, v = d.v}) then table.remove(r.deals, k) end
+    end
+  end
+end
 -- read every listing; split over frames, CHUNK at a time
 function S.readReplicate()
   local num = NS.V(AH("GetNumReplicateItems")) or 0
@@ -216,6 +250,12 @@ function S.store(by, deals, full)
     for _ in pairs(suspects) do d.suspects = d.suspects + 1 end
   end
   if full then
+    -- (2.11.1) drop vendor flips the market says can't be real (S.vendorDoubt)
+    for k = #deals, 1, -1 do
+      local d = deals[k]
+      if d.kind == "vendor" and S.vendorDoubt(d, by[d.id]) then table.remove(deals, k) end
+    end
+    NS.realm().vflip = 1
     table.sort(deals, function(a, b) return a.profit > b.profit end)
     local keep = {}
     for k = 1, math.min(300, #deals) do keep[k] = deals[k] end

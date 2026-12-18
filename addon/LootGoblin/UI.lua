@@ -363,6 +363,7 @@ UI.addPage("overview", "Overview", function(pf, K)
   end
 end, function()
   local r = NS.realm()
+  NS.scan.recheckSaved(r)
   UI.ov.realm:SetText(NS.realmKey())
   UI.ov.items:SetText(tostring(NS.P.count()))
   UI.ov.full:SetText(NS.ago(r.lastFull))
@@ -415,6 +416,7 @@ UI.addPage("deals", "Deals", function(pf, K)
   UI.buyCancel:SetScript("OnClick", function() NS.buy.reset(); UI.refresh() end)
 end, function()
   local out = {}
+  NS.scan.recheckSaved(NS.realm())
   for _, d in ipairs(NS.realm().deals) do if UI.dealKind == "all" or d.kind == UI.dealKind then table.insert(out, d) end end
   UI.dealSeg:Sync()
   local still = false

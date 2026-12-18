@@ -76,6 +76,8 @@ __items = {
   [15000] = {"Bandit Cinch", 2, 900, false, "INVTYPE_WAIST"},  -- random suffix gear
   [4306] = {"Silk Cloth", 1, 150, true},  -- listed with a quantity of 1 at a stack's price (2.0.1)
   [914] = {"Large Ogre Chain Armor", 2, 2669, false, "INVTYPE_CHEST"},  -- disenchants into Soul Dust
+  [19933] = {"Glowing Scorpid Blood", 1, 2080, true},  -- (2.11.1) the data says a vendor pays 20s 80c; Forever's market says less
+  [2447] = {"Peacebloom", 1, 1500, true},  -- (2.11.1) its Goblin value has sat under its vendor price for days
 }
 __suffix = {[1019] = " of the Monkey", [1020] = " of the Eagle", [1021] = " of the Bear"}
 -- a link; sfx: the random suffix id (the 7th field after the item id)
@@ -116,6 +118,10 @@ __listings = {
   {15000, 1, 50000, "Kal", 1019}, {15000, 1, 52000, "Mira", 1019},   -- of the Monkey: about 5g
   {15000, 1, 12000, "Sella", 1020},                                  -- of the Eagle: 1g 20s
   {4306, 1, 2000, "Baler"}, {4306, 1, 2100, "Baler"}, {4306, 1, 2200, "Kal"},  -- Silk Cloth: stacks of 20 read as 1
+  -- (2.11.1) Glowing Scorpid Blood as seen in game: four sellers, over a thousand listed at 16s 53c, all under the
+  -- 20s 80c vendor price: not flips, the vendor price is wrong
+  {19933, 290, 290 * 1653, "Sella"}, {19933, 290, 290 * 1653, "Brann"}, {19933, 283, 283 * 1654, "Kal"}, {19933, 220, 220 * 1653, "Mira"},
+  {2447, 20, 20 * 1200, "Brann"},   -- Peacebloom at 12s, a vendor "pays" 15s, but it has sold at 12s for days
 }
 __posts, __cancels, __searches, __replicates = {}, {}, {}, 0
 __browseFull = false

@@ -23,6 +23,14 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Undercut**: how far under the lowest a post goes (1 silver, 1%, 5% or match). On My auctions, **undercut** means
   someone else asks less than you.
 - **Posts at**: the price Sell would post an item at (`SL.suggest`).
+- **Price key**: what a price is filed under: the item id, or `id:suffix` for random-suffix gear ("of the Monkey").
+  **Any suffix**: the plain id's price, every variant together.
+- **Disenchant value**: what disenchanting an item is worth: each result's chance x average count x Goblin value.
+- **Built-in data**: the item database shipped in `Data.lua` (names, levels, qualities, kinds, vendor prices,
+  disenchant table). Never auction prices.
+- **Buy / Confirm**: the two clicks of a purchase from Deals: Buy checks the price now, Confirm spends it.
+- **Rule**: a per-item posting rule on Sell: **Fixed price** (always this) or **Never under** (this is the floor).
+- **Edges**: Rounded or Square, the whole window's corners (Settings > Look).
 - **Ledger**: your auction house history on this realm: Sold, Bought, Posted, Cancelled, Expired.
 - **Auction house** (in code `realm`): a realm and faction, `Realm-Faction`. Each has its own prices and ledger.
 - **Soft Slate**: the look from Leon's Academy 3.0: rounded slate cards, Inter, the theme's colour through the slate.

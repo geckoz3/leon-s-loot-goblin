@@ -19,6 +19,7 @@ NS.GUIDE = {
   }},
   {"Deals", "Bargains from your last full scan.", {
     {"Under value", "Listings at or under your deal line (Settings) of their Goblin value that make money after the cut."},
+    {"Disenchant", "Gear listed at or under your deal line of what it disenchants into, after the cut."},
     {"Vendor flips", "Listings a vendor pays more for than they cost."},
     {"Find", "Searches for the item in the auction house's Buy tab, where you buy it."},
   }},
@@ -36,11 +37,19 @@ NS.GUIDE = {
     {"Sold and Bought", "From the auction house's mail: open your mailbox to bring them in."},
     {"Posted, Expired, Cancelled", "What you posted here, and what came back."},
   }},
+  {"Database", "Every item, built in or scanned.", {
+    {"Search", "Type part of a name: every item in the built-in data, plus every suffix variant you've scanned. Empty: your priced items, most valuable first."},
+    {"Item card", "Its Goblin value, lowest, listings, trend, vendor price and your sales."},
+    {"Price history", "Bars for each of the last 30 days' market price, today on the right."},
+    {"Disenchant", "What it turns into, the chance of each, and what that's worth at your prices."},
+    {"Built-in data", "Names, levels, qualities and vendor prices of 33,000 items, known before any scan."},
+  }},
   {"Tooltips", "Prices on every item tooltip.", {
     {"Goblin value", "What the item really sells around: the middle of the last 14 days' market prices, recent days counting more."},
     {"Random suffixes", "Gear like Bandit Cinch of the Monkey has its own price per suffix. With none yet, the tooltip shows every variant's, marked any suffix."},
     {"Lowest now", "The lowest other seller at your last scan, and how long ago."},
     {"Listed, Trend, Vendor", "How many are up, how the price moved this week, and what a vendor pays."},
+    {"Disenchant", "What the item's disenchant results are worth at your prices, for uncommon, rare and epic gear."},
     {"Your sales", "How many you've sold and for how much each, and how many came back."},
     {"Shift", "Hold Shift on a stack in your bags for the whole stack's worth."},
   }},

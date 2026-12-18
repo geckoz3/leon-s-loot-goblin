@@ -26,6 +26,10 @@ function T.lines(id, count)
   end
   if cfg.trend and i.trend then table.insert(out, {"Trend", NS.ui.pct(i.trend) .. NS.C.grey .. " this week|r"}) end
   if cfg.vendor and vendor > 0 then table.insert(out, {"Vendor", NS.money(vendor)}) end
+  if cfg.disenchant and NS.db then
+    local dv = NS.db.deValue(NS.baseId(id))
+    if dv then table.insert(out, {"Disenchant", NS.money(dv)}) end
+  end
   if cfg.sales then
     local sold, avg, expired = NS.ledger.itemStats(NS.baseId(id))
     if sold > 0 or expired > 0 then

@@ -2,14 +2,15 @@
 ## Title: |cff59e68cLeon's Loot Goblin|r
 ## Notes: Auction house prices, deals, selling and a ledger for WoW: Forever (/goblin). A modern take on Auctioneer.
 ## Author: geckoz3
-## Version: 1.2.0
+## Version: 1.3.0
 ## SavedVariables: LootGoblinDB, LootGoblinCheckDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## AddonCompartmentFunc: LootGoblin_OnCompartmentClick
 ## AddonCompartmentFuncOnEnter: LootGoblin_OnCompartmentEnter
 ## AddonCompartmentFuncOnLeave: LootGoblin_OnCompartmentLeave
-## X-Credits: Soft Slate look, fonts and corner shapes from Leon's Academy (same author). Inter and Great Vibes fonts under the SIL Open Font License.
+## X-Credits: Item data from wow-classic-items (MIT). Soft Slate look, fonts and corner shapes from Leon's Academy (same author). Inter and Great Vibes fonts under the SIL Open Font License.
 
+Data.lua
 Core.lua
 Prices.lua
 Scan.lua
@@ -17,6 +18,7 @@ Ledger.lua
 Kit.lua
 UI.lua
 Sell.lua
+Database.lua
 Tooltip.lua
 Guide.lua
 SelfCheck.lua

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 (2026-12-18)
+Needs a full game restart (two new files).
+- **Database** page (sidebar, under Ledger): search every item by name: the 33,000 in the new built-in data and every
+  suffix variant you've scanned. With nothing typed, your priced items, most valuable first. Pick one for its card:
+  Goblin value, lowest, listings, trend, vendor price, your sales, a **30-day price history** as bars, and what it
+  disenchants into.
+- **Built-in item data:** names, item levels, qualities and vendor prices for 33,000 items, so prices, Sell and
+  tooltips know an item before the game has loaded it.
+- **Disenchant value** on tooltips of uncommon, rare and epic gear: what its dust, essences and shards are worth at
+  your prices. It can be turned off in Settings > Tooltip lines.
+- **Deals > Disenchant:** gear listed at or under your deal line of what it disenchants into, after the cut.
+- `/goblin database` (or `/goblin db`) opens the Database.
+
 ## 1.2.0 (2026-12-18)
 - **Random-suffix gear gets its own price:** a Bandit Cinch of the Monkey and one of the Eagle each have their own
   Goblin value, lowest price and deals, on tooltips, Deals, Sell and My auctions, with the suffix in the name.

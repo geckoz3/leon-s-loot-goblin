@@ -22,7 +22,8 @@ the self-check, a screenshot or a source settles something. Last checked 2026-12
 | Factions | each faction has its own auction house (data is kept per realm and faction) | the same prices under both factions |
 | Owned auctions | `OwnedAuctionInfo.buyoutAmount` is per item for both kinds | My auctions shows a stack's price as each |
 | Mail | invoices from `GetInboxInvoiceInfo` ("seller", "buyer"); subjects from `AUCTION_EXPIRED_MAIL_SUBJECT` and `AUCTION_REMOVED_MAIL_SUBJECT` | Ledger stays empty after opening the mailbox |
-| Disenchanting | not used yet: Forever's disenchant table isn't in the repo | (a later feature) |
+| Disenchanting | Forever keeps the original game's disenchant results (`tools/disenchant.json`): dust, essences and shards by quality and item level | a disenchant shows other results than the Database page says |
+| Item data | Forever's items are the original game's (wow-classic-items); Forever's own new items aren't in the data and fall back to the game | an item shows "Not in the built-in data" |
 
 ## Open questions
 

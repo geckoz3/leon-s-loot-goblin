@@ -10,8 +10,12 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
 
 ## Layout and flow
 
-- Addon load order (TOC): `Core.lua`, `Prices.lua`, `Scan.lua`, `Ledger.lua`, `Kit.lua`, `UI.lua`, `Sell.lua`,
-  `Tooltip.lua`, `Guide.lua`, `SelfCheck.lua`. Files share one namespace table (`NS`, the TOC's second vararg).
+- Addon load order (TOC): `Data.lua`, `Core.lua`, `Prices.lua`, `Scan.lua`, `Ledger.lua`, `Kit.lua`, `UI.lua`,
+  `Sell.lua`, `Database.lua`, `Tooltip.lua`, `Guide.lua`, `SelfCheck.lua`. Files share one namespace table (`NS`).
+- `Data.lua` (`NS.DATA`): built by `tools/build_data.py` from wow-classic-items (MIT) and `tools/disenchant.json`
+  (ours). Never edit it by hand: change the tool or the JSON and rebuild. Items are packed strings read on demand.
+- `Database.lua` (`NS.db`): the item data (`DB.get`), search, disenchanting (`DB.deRule`, `DB.deValue`) and the
+  Database page.
 - `Core.lua`: saved data (`LootGoblinDB`: `cfg`, and `realms[realm-faction]` with `items`, `deals`, `ledger`, `seen`),
   one event frame (`NS.on(event, fn)`; our own messages start `LG_` and go through `NS.emit`), safe calls (`NS.V`,
   `NS.api`), money and time helpers, `/goblin`.

@@ -278,17 +278,19 @@ end)
 UI.dealKind = "all"
 UI.addPage("deals", "Deals", function(pf, K)
   local W = UI.BW
-  local top = UI.section(pf, K, 0, 0, W, 84, "Deals", "Listings from your last full scan at or under your deal line, or that a vendor pays more for. Find searches for it in the auction house's Buy tab.")
-  UI.dealSeg = K.seg(top, {{"all", "All"}, {"value", "Under value"}, {"vendor", "Vendor flips"}},
-    function() return UI.dealKind end, function(v) UI.dealKind = v; UI.refresh() end, 100)
+  local top = UI.section(pf, K, 0, 0, W, 84, "Deals", "From your last full scan: at or under your deal line of their value or of what they disenchant into, or what a vendor pays more for.")
+  UI.dealSeg = K.seg(top, {{"all", "All"}, {"value", "Under value"}, {"disenchant", "Disenchant"}, {"vendor", "Vendor flips"}},
+    function() return UI.dealKind end, function(v) UI.dealKind = v; UI.refresh() end, 92)
   UI.dealSeg:SetPoint("TOPRIGHT", -14, -10)
   UI.dealList = K.list(pf, W, UI.BH - 94, {
     {"", 26, function(r) return r.id end, icon = true},
     {"Item", W - 548, function(r) return nameOf(r.id) end},
     {"Qty", 40, function(r) return tostring(r.q) end, right = true},
     {"Each", 92, function(r) return NS.money(r.u) end, right = true},
-    {"Worth", 92, function(r) return r.kind == "vendor" and NS.money(r.vendor) or NS.money(r.v) end, right = true},
-    {"", 52, function(r) return r.kind == "vendor" and (NS.C.gold .. "vendor|r") or (r.v and (math.floor(r.u / r.v * 100 + 0.5) .. "%")) or "" end, right = true},
+    {"Worth", 92, function(r) return r.kind == "vendor" and NS.money(r.vendor) or r.kind == "disenchant" and NS.money(r.de) or NS.money(r.v) end, right = true},
+    {"", 52, function(r)
+      if r.kind == "vendor" then return NS.C.gold .. "vendor|r" elseif r.kind == "disenchant" then return NS.C.brand .. "DE|r" end
+      return r.v and (math.floor(r.u / r.v * 100 + 0.5) .. "%") or "" end, right = true},
     {"Profit", 100, function(r) return NS.C.green .. NS.money(r.profit, true) .. "|r" end, right = true},
     {"", 84, nil, button = "Find", click = function(r) local ok, why = NS.findInAH((NS.item(r.id))); if not ok then NS.say(why) end end,
       usable = function() return NS.ahOpen, "open the auction house first" end},
@@ -389,7 +391,7 @@ UI.addPage("settings", "Settings", function(pf, K)
   local tw = K.toggle(look, "Open with the auction house", function() return cfg().withAH end, function(v) cfg().withAH = v end)
   tw:SetPoint("TOPLEFT", 14, y); y = y - 30
   local tipNames = {{"value", "Goblin value"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
-    {"vendor", "Vendor price"}, {"sales", "Your sales"}}
+    {"vendor", "Vendor price"}, {"disenchant", "Disenchant value"}, {"sales", "Your sales"}}
   local tl = K.label(look, "Tooltip lines"); tl:SetPoint("TOPLEFT", 14, y); y = y - 18
   for _, t in ipairs(tipNames) do
     local b = K.toggle(look, t[2], function() return cfg().tip[t[1]] end, function(v) cfg().tip[t[1]] = v end)

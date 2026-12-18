@@ -162,14 +162,27 @@ function NS.DB()
 end
 function NS.cfg() return NS.DB().cfg end
 -- this auction house: realm and faction (each faction had its own auction house in the original game)
+-- (1.5.1) Forever's client can answer GetRealmName with an empty name, which filed everything under "-Horde": the
+-- normalized name or the player's full name supply it, and "Forever" when nothing does
+function NS.realmName()
+  local function ok(x) return type(x) == "string" and x ~= "" and x or nil end
+  local r = ok(NS.V(GetRealmName)) or ok(NS.V(GetNormalizedRealmName)) or ok(select(2, NS.V(UnitFullName, "player")))
+  return r or "Forever"
+end
 function NS.realmKey()
-  local r = NS.V(GetRealmName) or "Realm"
   local f = NS.V(UnitFactionGroup, "player") or "Neutral"
-  return r .. "-" .. f
+  return NS.realmName() .. "-" .. f
 end
 function NS.realm()
   local all = NS.DB().realms
   local k = NS.realmKey()
+  -- prices saved under an empty or stand-in realm name move to the real one, once
+  if type(all[k]) ~= "table" then
+    local f = k:match("%-([^%-]+)$") or ""
+    for _, old in ipairs({"-" .. f, "Forever-" .. f, "Realm-" .. f}) do
+      if old ~= k and type(all[old]) == "table" then all[k], all[old] = all[old], nil; break end
+    end
+  end
   local r = all[k]
   if type(r) ~= "table" then r = {}; all[k] = r end
   if type(r.items) ~= "table" then r.items = {} end

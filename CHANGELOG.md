@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 (2026-12-18)
+- **Fixed:** the Overview said "Auction house: -Horde" with no realm, because Forever's client answered the realm
+  name question with nothing (`GetRealmName` came back empty in `NS.realmKey`). The realm now comes from the next
+  place the game gives it, or reads "Forever", and everything already scanned (prices, deals, the Ledger) moves over
+  with it on the next login: nothing to scan again.
+
 ## 1.5.0 (2026-12-18)
 - **Rules for an item** on the Sell page, under Post. Type a price, then:
   - **Fixed price:** always post this item at that price each, whatever the market does.

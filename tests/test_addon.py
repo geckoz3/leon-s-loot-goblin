@@ -329,6 +329,15 @@ lua(L, "local b = NS.ui.edgeSeg.btns[1]; b.scripts.OnClick(b)", ns)
 check("back to Rounded: the button reads Reload UI again", lua(L, "return NS.ui.reloadBtn.t:GetText()", ns) == "Reload UI")
 check("Rounded is the default", lua(L, "return NS.DEFAULTS.edges", ns) == "round")
 
+# (1.5.1) an empty realm name: the auction house is still named, and prices saved under "-Alliance" move to it
+L4, ns4 = boot('{realms = {["-Alliance"] = {items = {[2589] = {d = {[%d] = {100, 90, 20, 2, 1, 1}}}}, deals = {}, ledger = {{t = 1, kind = "sold", q = 1, total = 5, fee = 0}}}}}' % (DAY - 1))
+L4.execute("GetRealmName = function() return '' end; GetNormalizedRealmName = function() return 'Doomhowl' end")
+k = lua(L4, "return NS.realmKey()", ns4)
+check("empty realm name: the auction house gets the normalized name", k == "Doomhowl-Alliance", k)
+check("prices and ledger saved under -Alliance move to Doomhowl-Alliance", lua(L4, "local r = NS.realm(); return r.items[2589] ~= nil and #r.ledger == 1 and LootGoblinDB.realms['-Alliance'] == nil", ns4))
+L4.execute("GetNormalizedRealmName = nil; UnitFullName = nil")
+check("no realm name anywhere: Forever", lua(L4, "return NS.realmKey()", ns4) == "Forever-Alliance")
+
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")
 L2.execute("C_AuctionHouse.ReplicateItems = nil; __fire('AUCTION_HOUSE_SHOW')")

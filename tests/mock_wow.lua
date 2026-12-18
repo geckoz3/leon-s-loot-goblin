@@ -76,7 +76,7 @@ __items = {
   [15000] = {"Bandit Cinch", 2, 900, false, "INVTYPE_WAIST"},  -- random suffix gear
   [4306] = {"Silk Cloth", 1, 150, true},  -- listed with a quantity of 1 at a stack's price (2.0.1)
   [914] = {"Large Ogre Chain Armor", 2, 2669, false, "INVTYPE_CHEST"},  -- disenchants into Soul Dust
-  [19933] = {"Glowing Scorpid Blood", 1, 2080, true},  -- (2.11.1) the data says a vendor pays 20s 80c; Forever's market says less
+  [19933] = {"Glowing Scorpid Blood", 1, 1180, true},  -- (2.13.1) the game says a vendor pays 11s 80c; the built-in data says 20s 80c
   [2447] = {"Peacebloom", 1, 1500, true},  -- (2.11.1) its Goblin value has sat under its vendor price for days
 }
 __suffix = {[1019] = " of the Monkey", [1020] = " of the Eagle", [1021] = " of the Bear"}
@@ -86,10 +86,13 @@ function link(id, sfx)
   return it and string.format("|cff1eff00|Hitem:%d::::::%s::60:::::|h[%s%s]|h|r", id, sfx and tostring(sfx) or "", it[1], sfx and __suffix[sfx] or "")
 end
 __mklink = link
+-- (2.13.1) items the game hasn't loaded yet: GetItemInfo answers nil until RequestLoadItemDataByID (which loads at
+-- once unless __noLoad is set). Glowing Scorpid Blood starts unloaded, as most items are during a full scan.
+__uncached = {[19933] = true}
 function GetItemInfo(id)
   id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
   local it = __items[id]
-  if not it then return nil end
+  if not it or __uncached[id] then return nil end
   return it[1], link(id), it[2], 60, 1, "Trade Goods", "Cloth", it[4] and 20 or 1, "", 132903, it[3]
 end
 C_Item = {
@@ -101,7 +104,7 @@ C_Item = {
     return id, "Armor", "Misc", it and it[5] or ""
   end,
   GetItemIconByID = function() return 132903 end,
-  RequestLoadItemDataByID = function() end,
+  RequestLoadItemDataByID = function(id) if not __noLoad then __uncached[id] = nil end end,
 }
 TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) __tipHook = fn end}
 

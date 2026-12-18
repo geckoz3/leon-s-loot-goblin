@@ -18,7 +18,8 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Price index**: how a category's or the whole market's prices moved (Charts): each day, the median of every item's
   price against its own usual (its median over the range), 100 on the range's first day. 108 means 8% dearer.
   Needs 3 items with prices on 2 days or more. Never "average price".
-- **History**: the daily records behind the charts, kept 90 days.
+- **History**: the daily records behind the charts, kept 90 days, plus one **point** an hour for the last 24 hours
+  (`it.h`, the latest scan in each hour), for the 24 hours chart.
 - **Deal**: a listing at or under the **deal line** (Settings, 70%) of its Goblin value that makes at least 50s after
   the cut; or a **vendor flip**: a listing a vendor pays more for than it costs.
 - **Cut**: the auction house's 5% of a sale. **Deposit**: what posting costs, lost if it doesn't sell.

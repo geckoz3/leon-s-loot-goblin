@@ -72,7 +72,29 @@ function P.add(id, market, lowest, qty, listings, full, t, link)
   if listings then r[4] = listings end
   it.lo, it.q, it.n, it.seen = lowest or it.lo, qty or it.q, listings or it.n, t
   if link and type(id) == "string" then it.link = link end
+  P.point(it, t, m, lowest, qty)
   P.cache[id] = nil
+end
+-- (2.7.0) the last 24 hours, for the 24 hours chart: it.h = {{time, market, lowest, quantity}, ...}, oldest first,
+-- one point an hour (a later scan in the same hour replaces it), nothing older than 25 hours
+function P.point(it, t, m, lowest, qty)
+  local h = it.h
+  if not h then h = {}; it.h = h end
+  local hr = math.floor(t / 3600)
+  -- points stay in time order; a scan of an hour that already has a point replaces it if it's later
+  local at = #h + 1
+  for i = #h, 1, -1 do
+    local ph = math.floor(h[i][1] / 3600)
+    if ph == hr then
+      local p = h[i]
+      if t >= p[1] then p[1], p[2], p[3], p[4] = t, m or p[2], lowest or p[3], qty or p[4] end
+      return
+    elseif ph < hr then at = i + 1; break
+    else at = i end
+  end
+  table.insert(h, at, {t, m, lowest, qty})
+  local now = NS.now()
+  while h[1] and h[1][1] < now - 25 * 3600 do table.remove(h, 1) end
 end
 -- one live search (Sell page) saw this lowest price: today's lowest, nothing else
 function P.saw(id, lowest, qty)
@@ -83,6 +105,7 @@ function P.saw(id, lowest, qty)
   if qty then r[3] = qty end
   it.lo, it.seen = lowest, NS.now()
   if qty then it.q = qty end
+  P.point(it, NS.now(), nil, lowest, qty)
   P.cache[id] = nil
 end
 -- forget days past KEEP (at login)
@@ -92,6 +115,9 @@ function P.prune()
   for id, it in pairs(NS.realm().items) do
     local any = false
     for d in pairs(it.d or {}) do if d < cut then it.d[d] = nil else any = true end end
+    local h, old = it.h, NS.now() - 25 * 3600
+    while h and h[1] and h[1][1] < old do table.remove(h, 1) end
+    if h and #h == 0 then it.h = nil end
     if not any then NS.realm().items[id] = nil; n = n + 1 end
   end
   P.cache = {}
@@ -200,13 +226,41 @@ function P.days(days)
   for i = days - 1, 0, -1 do table.insert(out, today - i); table.insert(labels, NS.dayLabel(today - i)) end
   return out, labels
 end
--- one item over the last `days` days: market price, lowest, how many listed (nil on days without a scan)
+-- (2.7.0) what a chart's points are: `days` days, or for days == 1 the last 24 hours, hour by hour (the current
+-- hour last). Returns the slots (day numbers, or hour numbers: time / 3600), their labels, and whether hourly.
+function P.slots(days)
+  if days ~= 1 then local ds, labels = P.days(days); return ds, labels, false end
+  local h0 = math.floor(NS.now() / 3600) - 23
+  local f = date or (os and os.date)
+  local out, labels = {}, {}
+  for i = 0, 23 do
+    table.insert(out, h0 + i)
+    table.insert(labels, f and f("%H:00", (h0 + i) * 3600) or ((h0 + i) % 24 .. ":00"))
+  end
+  return out, labels, true
+end
+-- one item's records in those slots ({market, lowest, quantity} or nil each)
+function P.recs(it, slots, hourly)
+  local out = {}
+  if not it then return out end
+  if not hourly then
+    for i, d in ipairs(slots) do out[i] = it.d[d] end
+    return out
+  end
+  local first = slots[1]
+  for _, p in ipairs(it.h or {}) do
+    local i = math.floor(p[1] / 3600) - first + 1
+    if i >= 1 and i <= #slots then out[i] = {p[2] or p[3], p[3], p[4]} end
+  end
+  return out
+end
+-- one item over the last `days` days (1: the last 24 hours): market price, lowest, how many listed (nil without a scan)
 function P.series(key, days)
-  local ds, labels = P.days(days)
-  local it = P.item(key)
+  local slots, labels, hourly = P.slots(days)
+  local rec = P.recs(P.item(key), slots, hourly)
   local m, lo, q = {}, {}, {}
-  for i, d in ipairs(ds) do
-    local r = it and it.d[d]
+  for i = 1, #slots do
+    local r = rec[i]
     m[i], lo[i], q[i] = r and r[1] or nil, r and r[2] or nil, r and r[3] or nil
   end
   return m, lo, q, labels
@@ -222,16 +276,17 @@ P.median = median
 -- usual price (its median over the range), the median of those each day, scaled to 100 on the range's first day with
 -- one. Items need prices on 2 days or more; a day needs 3 such items. Also each day's total listed and items seen.
 function P.index(keep, days)
-  local ds, labels = P.days(days)
+  local ds, labels, hourly = P.slots(days)
   local ratios, listed, seen = {}, {}, {}
   for i = 1, #ds do ratios[i], listed[i], seen[i] = {}, 0, 0 end
   for key, it in pairs(NS.realm().items) do
     if type(key) == "number" and (not keep or keep(key)) then
+      local rec = P.recs(it, ds, hourly)
       local vals = {}
-      for _, d in ipairs(ds) do local r = it.d[d]; if r and r[1] then table.insert(vals, r[1]) end end
+      for i = 1, #ds do local r = rec[i]; if r and r[1] then table.insert(vals, r[1]) end end
       local base = #vals >= 2 and median(vals) or nil
-      for i, d in ipairs(ds) do
-        local r = it.d[d]
+      for i = 1, #ds do
+        local r = rec[i]
         if r then
           if r[3] then listed[i] = listed[i] + r[3] end
           seen[i] = seen[i] + 1

@@ -22,7 +22,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   `NS.api`), money and time helpers, `/goblin`.
 - `Prices.lua` (`NS.P`): one record per item per day (`P.add` from scans, `P.saw` from a live search), the day's
   market price (`P.market`), the **Goblin value** (`P.value`, weighted median of 14 days), trend, movers, pruning to
-  90 days, chart series (`P.series` for one item, `P.index` for a price index over many), and the public API `LootGoblin.API.v1` (GetPrice, GetLowest, GetInfo) for other addons, Leon's Academy first.
+  90 days, chart series (`P.series` for one item, `P.index` for a price index over many; `days == 1` means the last 24
+  hours by the hour, from `it.h`), and the public API `LootGoblin.API.v1` (GetPrice, GetLowest, GetInfo) for other addons, Leon's Academy first.
 - `Scan.lua` (`NS.scan`): Full scan (`C_AuctionHouse.ReplicateItems`, read in chunks over frames), Quick scan (empty
   browse search, page by page), one item's live listings (`S.search`), deal rules (`S.dealOf`), and `NS.findInAH`.
 - `Ledger.lua` (`NS.ledger`): auction house mail (invoices, expired and cancelled subjects), posts and cancels made

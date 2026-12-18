@@ -420,6 +420,32 @@ check("Charts: your gold, from the Ledger (sales after the cut, buys)", g[0] >= 
 lua(L, "NS.charts.subject = 'item'; NS.charts.days = 14; NS.ui.open('overview')", ns)
 check("Overview: Movers rows have a sparkline", lua(L, "local r = NS.ui.movers.rows[1]; return r and r.cells and r.cells[2] and r.cells[2].Set ~= nil", ns))
 
+# ---------------------------------------------------------------- (2.7.0) charts: 24 hours
+lua(L, """
+local now = NS.now()
+local hour = math.floor(now / 3600) * 3600
+for k, id in ipairs({4306, 2589, 2592}) do
+  NS.P.add(id, 1050, 1000, 14, 1, true, hour + 10)
+  NS.P.add(id, 900, 850, 10, 1, true, now - 3 * 3600)   -- an older scan, out of order
+  NS.P.add(id, 1000, 950, 12, 1, true, now - 3600)
+  NS.P.add(id, 1100, 1000, 15, 1, true, hour + 3599)   -- same hour, later: replaces it
+end
+""", ns)
+r = lua(L, "local m, lo, q, lab = NS.P.series(4306, 1); return m[21], m[22], m[23], m[24], q[24], #lab, lab[24]", ns)
+check("24 hours: one point an hour, the latest scan in each hour, current hour last", r[0:6] == (900, None, 1000, 1100, 15, 24) and r[6].endswith(":00"), r)
+check("24 hours: one hour's scans make one point", lua(L, "local h = NS.P.item(4306).h; local n = 0; for _, p in ipairs(h) do if math.floor(p[1] / 3600) == math.floor(NS.now() / 3600) then n = n + 1 end end; return n", ns) == 1)
+idx = lua(L, "local i = NS.P.index(function(id) local d = NS.db.get(id); return d and d.kind == 'T' end, 1); return i[21], i[24]", ns)
+check("24 hours: a category's index by the hour (100, then +22%)", idx[0] and abs(idx[0] - 100) < 0.01 and abs(idx[1] - 1100 / 900 * 100) < 0.5, idx)
+lua(L, "NS.charts.subject = 'item'; NS.charts.key = 4306; NS.charts.days = 1; NS.ui.open('charts')", ns)
+s24 = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lua(L, "return NS.charts.sum:GetText()", ns))
+check("Charts 24 hours: 24 points and the line says over 24 hours", lua(L, "return NS.charts.chart.n", ns) == 24 and "over 24 hours" in s24, s24)
+lua(L, "table.insert(NS.realm().ledger, {t = NS.now() - 2 * 3600, kind = 'sold', id = 4306, name = 'Silk Cloth', q = 1, total = 10000, fee = 500})", ns)
+g = lua(L, "local inc = NS.ledger.daily(1); return inc[22]", ns)
+check("Your gold, 24 hours: a sale 2 hours ago in its hour, after the cut", g == 9500, g)
+lua(L, "local h = NS.P.item(2589).h; table.insert(h, 1, {NS.now() - 30 * 3600, 1, 1, 1}); NS.P.prune()", ns)
+check("Points older than 25 hours are pruned", lua(L, "return NS.P.item(2589).h[1][1] >= NS.now() - 25 * 3600", ns))
+lua(L, "NS.charts.days = 14; NS.ui.open('overview')", ns)
+
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)
 fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)

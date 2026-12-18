@@ -160,12 +160,12 @@ function L.sum(days)
 end
 -- (2.3.0) the last `days` days, oldest first: sales after the cut and buys each day (nil on days with neither)
 function L.daily(days)
-  local ds, labels = NS.P.days(days)
+  local ds, labels, hourly = NS.P.slots(days)
   local at = {}
   for i, d in ipairs(ds) do at[d] = i end
   local income, spent = {}, {}
   for _, r in ipairs(NS.realm().ledger) do
-    local i = at[NS.day(r.t)]
+    local i = at[hourly and math.floor(r.t / 3600) or NS.day(r.t)]
     if i then
       if r.kind == "sold" then income[i] = (income[i] or 0) + r.total - r.fee
       elseif r.kind == "bought" then spent[i] = (spent[i] or 0) + r.total end

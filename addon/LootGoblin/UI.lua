@@ -43,12 +43,21 @@ function UI.build()
   f:EnableMouse(true)
   f:Hide()
   K.dress(f, C.bg, 0.97, C.edge, 12)
+  -- (2.2.0) glass: the theme's picture behind everything, a slate shade over it (Kit.lua's SK.drawArt)
+  local SK = NS.skin
+  SK.win = f
+  SK.art = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+  SK.art:Hide()
+  SK.shade = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+  SK.shade:SetPoint("TOPLEFT", 2, -2); SK.shade:SetPoint("BOTTOMRIGHT", -2, 2)
+  SK.shade:SetColorTexture(C.bg[1], C.bg[2], C.bg[3], 0.97)
   if UISpecialFrames then table.insert(UISpecialFrames, "LootGoblinFrame") end -- Escape closes it
 
   -- header: the name in the brand font, version, scan buttons, close
   local head = CreateFrame("Frame", nil, f)
   head:SetPoint("TOPLEFT", 8, -8); head:SetPoint("TOPRIGHT", -8, -8); head:SetHeight(UI.HEAD - 8)
-  K.dress(head, C.card, 1, C.edge, 12)
+  K.dress(head, C.card, NS.skin.cardA or 1, C.edge, 12)
+  if head.bg then table.insert(NS.skin.cards, {head, head.bg, C.card}) end
   head:EnableMouse(true)
   head:RegisterForDrag("LeftButton")
   head:SetScript("OnDragStart", function() if UI.mode ~= "beside" then f:StartMoving() end end)
@@ -137,6 +146,7 @@ function UI.build()
   end)
   UI.place()
   UI.show(UI.current or "overview")
+  NS.skin.drawArt()
   return f
 end
 function UI.show(key)
@@ -533,34 +543,42 @@ UI.addPage("settings", "Settings", function(pf, K)
     b:SetPoint("TOPLEFT", 14, y); y = y - 24
   end
 
-  local th = UI.section(pf, K, 0, -330, W, UI.BH - 330, "Look", "Your theme's colour and the window's corners, for the whole window. A change shows after Reload UI.")
+  -- (2.2.0) Look, as in Leon's Academy: the Theme dropdown (applies after Reload UI), its picture and how strongly it
+  -- shows (both at once), and the edges (after Reload UI)
+  local th = UI.section(pf, K, 0, -330, W, UI.BH - 330, "Look", "Your theme, its game art behind the window, how strongly it shows, and the window's corners.")
+  local SK = NS.skin
+  local colW = math.floor((W - 42) / 2)
   local tl = K.label(th, "Theme"); tl:SetPoint("TOPLEFT", 14, -58)
-  local prev = K.button(th, "<", 28, 24); prev:SetPoint("TOPLEFT", 14, -74)
-  local name = K.text(th, 14, C.text, K.BOLD); name:SetPoint("LEFT", prev, "RIGHT", 12, 0); name:SetWidth(200)
-  local nextB = K.button(th, ">", 28, 24); nextB:SetPoint("LEFT", prev, "RIGHT", 224, 0)
-  local reload = K.button(th, "Reload UI", 130, 24, true); reload:SetPoint("LEFT", nextB, "RIGHT", 16, 0)
-  reload:SetScript("OnClick", function() if ReloadUI then ReloadUI() end end)
-  UI.reloadBtn = reload
+  UI.themeDrop = SK.dropBtn(th, colW, 26); UI.themeDrop:SetPoint("TOPLEFT", 14, -74)
+  local pl = K.label(th, "Picture behind the window"); pl:SetPoint("TOPLEFT", 28 + colW, -58)
+  UI.picDrop = SK.dropBtn(th, colW, 26); UI.picDrop:SetPoint("TOPLEFT", 28 + colW, -74)
+  local al = K.label(th, "Game art"); al:SetPoint("TOPLEFT", 14, -112)
+  UI.artSeg = K.seg(th, {{0, "Off"}, {1, "Soft"}, {2, "Medium"}, {3, "Strong"}}, SK.level,
+    function(v) cfg().artLevel = v; SK.drawArt(); UI.themeName() end, math.floor((colW - 18) / 4))
+  UI.artSeg:SetPoint("TOPLEFT", 14, -128)
   -- (1.1.0) rounded or square corners for every card, button, list and box
-  local el = K.label(th, "Edges"); el:SetPoint("TOPLEFT", 14, -112)
+  local el = K.label(th, "Edges"); el:SetPoint("TOPLEFT", 28 + colW, -112)
   UI.edgeSeg = K.seg(th, {{"round", "Rounded", "Soft rounded corners, the Soft Slate look."}, {"square", "Square", "Sharp square corners and 1px outlines."}},
     function() return cfg().edges end, function(v) cfg().edges = v; UI.themeName() end, 90)
-  UI.edgeSeg:SetPoint("TOPLEFT", 14, -128)
-  local function step(d)
-    local cur = 1
-    for i, t in ipairs(NS.THEMES) do if t[1] == cfg().theme then cur = i end end
-    cur = (cur - 1 + d) % #NS.THEMES + 1
-    cfg().theme = NS.THEMES[cur][1]
-    UI.themeName()
-  end
+  UI.edgeSeg:SetPoint("TOPLEFT", 28 + colW, -128)
+  local note = K.text(th, 10, C.mute); note:SetPoint("TOPLEFT", 14, -160); note:SetWidth(W - 180); note:SetWordWrap(true)
+  local reload = K.button(th, "Reload UI", 130, 24, true); reload:SetPoint("TOPRIGHT", -14, -156)
+  reload:SetScript("OnClick", function() if ReloadUI then ReloadUI() end end)
+  UI.reloadBtn = reload
   function UI.themeName()
     local t = NS.themeOf(cfg().theme)
-    name:SetText(t[2]); name:SetTextColor(t[3][1], t[3][2], t[3][3])
-    local same = t[1] == K.theme[1] and (cfg().edges == "square") == (NS.skin.square and true or false)
+    UI.themeDrop:Pick(t)
+    UI.picDrop:PickArt(t[1])
+    UI.artSeg:Sync()
+    local themeChanged = t[1] ~= K.theme[1]
+    local same = not themeChanged and (cfg().edges == "square") == (SK.square and true or false)
     reload:SetLabel(same and "Reload UI" or "Reload to apply")
+    local lv = SK.level()
+    note:SetText(themeChanged and "The theme applies after a reload, with its colours and picture." or
+      (lv > 0 and not SK.pic) and "This theme has no picture in this client, so the window is plain slate." or SK.LEVEL.note[lv])
   end
-  prev:SetScript("OnClick", function() step(-1) end)
-  nextB:SetScript("OnClick", function() step(1) end)
+  UI.themeDrop:SetScript("OnClick", function(self) SK.openThemeMenu(self, UI.themeName) end)
+  UI.picDrop:SetScript("OnClick", function(self) SK.openPicMenu(self, NS.themeOf(cfg().theme)[1], UI.themeName) end)
   UI.themeName()
   UI.settingsSegs = {sell}
 end, function() if UI.themeName then UI.themeName() end end)

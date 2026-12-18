@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 (2026-12-18)
+The glass look and theme dropdowns from Leon's Academy.
+- **Glass:** your theme's game art (its loading screen) now fills the window behind a slate shade, and the cards let
+  a little of it through, as in Leon's Academy. Undermine shows Undermine's loading screen.
+- **Settings > Look:**
+  - **Theme** is a dropdown: every theme with its picture and colour, Classes and Places side by side, and a large
+    preview of the picture on mouse-over. It applies after Reload UI, as before.
+  - **Picture behind the window:** a dropdown of the theme's pictures this client has. It changes at once.
+  - **Game art:** Off, Soft, Medium (the default) or Strong, how strongly the picture shows through the slate and
+    the cards. It changes at once.
+  - **Edges** sits beside Game art.
+- **Self-check:** the "Theme and edges" line also says which picture is behind the window.
+
 ## 2.1.0 (2026-12-18)
 - **Max** on Sell, beside How many: sets it to every one of the item in your bags.
 - **Rules removed:** the Fixed price, Never under and Forget buttons are gone from Sell, with `/goblin rules`. Rules

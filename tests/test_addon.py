@@ -357,7 +357,7 @@ res = lua(L3, """local out = {}
 for _, k in ipairs(NS.ui.order) do local ok, e = pcall(NS.ui.open, k); if not ok or NS.ui.pages[k].failed then table.insert(out, k) end end
 local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == "look" then table.insert(out, c.status .. ":" .. tostring(c.detail)) end end
 return table.concat(out, "; ")""", ns3)
-check("Square edges: every page opens, the self-check says square", res == "pass:Undermine, square edges", res)
+check("Square edges: every page opens, the self-check says square", res.startswith("pass:Undermine, square edges, picture: "), res)
 lua(L, "NS.ui.open('settings'); local b = NS.ui.edgeSeg.btns[2]; b.scripts.OnClick(b)", ns)
 check("Edges setting: picking Square saves it", lua(L, "return NS.cfg().edges", ns) == "square")
 check("the reload button reads Reload to apply after an Edges change", lua(L, "return NS.ui.reloadBtn.t:GetText()", ns) == "Reload to apply")
@@ -405,6 +405,24 @@ L8.execute("__fire('MAIL_INBOX_UPDATE')")
 L8.execute("__mail[2][5][3] = 'Kal'; __mail[3][5][3] = 'Mira'; __fire('MAIL_INBOX_UPDATE')")
 r = lua(L8, "local n, ids = 0, {}; for _, x in ipairs(NS.realm().ledger) do if x.kind == 'sold' then n = n + 1; ids[#ids + 1] = tostring(x.id) end end; return n, table.concat(ids, ',')", ns8)
 check("the Sungrass sale already counted isn't again; two Black Lotus sales count twice, once each though the buyers' names came late", r[0] == 3 and r[1].count("13468") == 2, r)
+
+# (2.2.0) glass: the theme's picture behind the window, see-through cards by strength; theme and picture dropdowns
+L9, ns9 = boot("nil")
+r = lua(L9, "local SK = NS.skin; return SK.pic and SK.pic.key, SK.art.shown, SK.level(), SK.cardA", ns9)
+check("Undermine's picture is behind the window, Medium strength, cards let 10% through", r == ("undermine", True, 2, 0.9), r)
+lua(L9, "NS.ui.open('settings'); local b = NS.ui.artSeg.btns[1]; b.scripts.OnClick(b)", ns9)
+r = lua(L9, "local SK = NS.skin; return SK.art.shown, SK.cardA, NS.cfg().artLevel", ns9)
+check("Game art Off: plain slate at once, solid cards", r == (False, 1, 0), r)
+lua(L9, "local b = NS.ui.artSeg.btns[4]; b.scripts.OnClick(b)", ns9)
+check("Game art Strong: the picture back at once, cards let 20% through", lua(L9, "return NS.skin.art.shown, NS.skin.cardA", ns9) == (True, 0.8))
+lua(L9, "NS.ui.themeDrop.scripts.OnClick(NS.ui.themeDrop)", ns9)
+r = lua(L9, "local M = NS.skin.menu; local n = 0; for _, b in ipairs(M.rows) do if b.shown then n = n + 1 end end; return M.shown, n, M.heads[1]:GetText(), M.heads[2]:GetText()", ns9)
+check("Theme dropdown: every theme, Classes and Places side by side", r == (True, 20, "CLASSES", "PLACES"), r)
+lua(L9, "for _, b in ipairs(NS.skin.menu.rows) do if b.row.key == 'scarlet' then b.scripts.OnClick(b) end end", ns9)
+check("picking a theme saves it and asks for a reload", lua(L9, "return NS.cfg().theme, NS.ui.reloadBtn.t:GetText(), NS.ui.themeDrop.key", ns9) == ("scarlet", "Reload to apply", "scarlet"))
+lua(L9, "NS.cfg().theme = 'undermine'; NS.ui.themeName(); NS.ui.picDrop.scripts.OnClick(NS.ui.picDrop)", ns9)
+lua(L9, "for _, b in ipairs(NS.skin.menu.rows) do if b.shown and b.row.pic and b.row.pic.key == 'casino' then b.scripts.OnClick(b) end end", ns9)
+check("picking a picture puts it behind the window at once", lua(L9, "return NS.skin.pic.key, NS.cfg().artPick.undermine", ns9) == ("casino", "casino"))
 
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")

@@ -23,7 +23,7 @@ NS.GUIDE = {
     {"Move it", "Drag the header. /goblin reset puts it back in the middle. Escape closes it."},
   }},
   {"Browse", "Loot Goblin's own Buy tab.", {
-    {"Search", "Type a name (or nothing, for everything), pick a category, press Search or Enter. More results loads the next page."},
+    {"Search", "Type a name (or nothing, for everything), pick a category, press Search or Enter. More results loads the next page. The x at the right of the box clears the search and its results."},
     {"Categories", "Each category with a + opens its subcategories (Armor > Cloth, Trade goods > Herbs...). The game's own list when it has one."},
     {"Quality", "Click a quality to show or hide it; Shift-click one for only it. The search asks the game for just those."},
     {"Sort", "Click Item, Lowest, Up or Value to sort the results by it; click again to turn it round."},
@@ -64,7 +64,7 @@ NS.GUIDE = {
     {"Posted, Expired, Cancelled", "What you posted here, and what came back."},
   }},
   {"Database", "Every item, built in or scanned.", {
-    {"Search", "Type part of a name: every item in the built-in data, plus every suffix variant you've scanned. Empty: your priced items, most valuable first."},
+    {"Search", "Type part of a name: every item in the built-in data, plus every suffix variant you've scanned. Empty: your priced items, most valuable first. The x at the right of the box empties it."},
     {"Item card", "Its Goblin value, lowest, listings, trend, vendor price and your sales."},
     {"Price history", "Lowest and market price over the last 30 days as lines; rest the mouse on a day for its numbers. Chart opens it on Charts."},
     {"Shift-click", "Shift-click an item while the Database is open (or its search box has the cursor) to show its card."},
@@ -72,7 +72,7 @@ NS.GUIDE = {
     {"Built-in data", "Names, levels, qualities and vendor prices of 33,000 items, known before any scan."},
   }},
   {"Charts", "Prices over time, from your scans.", {
-    {"An item", "Type a name, press Enter: its lowest and market price each day as lines, how many were listed as bars. The Database's Chart button opens one here."},
+    {"An item", "Type a name, press Enter: its lowest and market price each day as lines, how many were listed as bars. The Database's Chart button opens one here. The x in the box clears it for another name."},
     {"A category, Whole market", "A price index: every item's price against its usual, 100 on the range's first day. 108 means 8% dearer."},
     {"Your gold", "Sales after the cut (green) and buys (red) as bars, each day or hour. The line above sums them: sold, bought, net and your best seller. Rest the mouse on a day for what was sold and bought; the list below has every item's sold, bought and net, and clicking one charts its price."},
     {"Shift-click", "Shift-click an item while Charts is open to chart it."},

@@ -534,6 +534,10 @@ UI.addPage("settings", "Settings", function(pf, K)
   row(sell, "Duration", seg({{1, "12 h"}, {2, "24 h"}, {3, "48 h"}}, "duration", 60))
   local tg = K.toggle(sell, "Prices in whole silver", function() return cfg().roundSilver end, function(v) cfg().roundSilver = v end)
   tg:SetPoint("TOPLEFT", 14, y)
+  -- (2.8.0) the chat lines for posts and sales
+  UI.chatToggle = K.toggle(sell, "Posts and sales in chat", function() return cfg().chat ~= false end, function(v) cfg().chat = v end)
+  UI.chatToggle:SetPoint("TOPLEFT", 14 + math.floor((half - 28) / 2), y)
+  UI.chatToggle.tip = "A chat line for each post (its fees and what you'd make) and each sale (what you'll get after the cut)."
 
   local look = UI.section(pf, K, half + 10, 0, W - half - 10, 320, "Window and tooltip")
   y = -44

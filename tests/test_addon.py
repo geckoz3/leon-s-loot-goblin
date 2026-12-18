@@ -168,6 +168,8 @@ post = lua(L, "local p = __posts[1]; return p and (p[1] .. ':' .. p[2] .. ':' ..
 check("Post posts all 27 Runecloth at 96s 99c for 24 h as a commodity", post == "commodity:14047:2:27:9699", post)
 led = lua(L, "local r = NS.realm().ledger[#NS.realm().ledger]; return r.kind, r.id, r.q, r.total, r.fee", ns)
 check("the post is in the Ledger with its deposit", led == ("posted", 14047, 27, 261873, 810), led)
+msg = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", chat(L)[-400:])
+check("(2.8.0) the post in chat: fees (deposit and 5% cut) and what it makes if it sells", "posted 27 Runecloth at 96s 99c each" in msg and "deposit 8s 10c" in msg and "cut 1g 30s 94c" in msg and "you make 24g 87s 79c" in msg, msg)
 price, why = lua(L, "local p, w = NS.sell.suggest(9999, 240000); return p, w", ns)
 check("an item with no Goblin value posts 1 copper under the live lowest", price == 239999, (price, why))
 price, why = lua(L, "local p, w = NS.sell.suggest(14047, 5000); return p, w", ns)
@@ -445,6 +447,19 @@ check("Your gold, 24 hours: a sale 2 hours ago in its hour, after the cut", g ==
 lua(L, "local h = NS.P.item(2589).h; table.insert(h, 1, {NS.now() - 30 * 3600, 1, 1, 1}); NS.P.prune()", ns)
 check("Points older than 25 hours are pruned", lua(L, "return NS.P.item(2589).h[1][1] >= NS.now() - 25 * 3600", ns))
 lua(L, "NS.charts.days = 14; NS.ui.open('overview')", ns)
+
+# ---------------------------------------------------------------- (2.8.0) sales in chat
+lua(L, "NS.sell.owned = {}", ns)
+L.execute("__fire('CHAT_MSG_SYSTEM', 'A buyer has been found for your auction of Runecloth.')")
+msg = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", chat(L)[-300:])
+check("A sale in chat: from your last post of it, what you get after the cut, and the session's total", "sold Runecloth (your 27 at 96s 99c each): up to 24g 87s 79c after the 5% cut" in msg and "This session: 24g 87s 79c" in msg, msg)
+L.execute("__fire('CHAT_MSG_SYSTEM', 'A buyer has been found for your auction of Mystery Box.')")
+check("A sale of something never posted here: says it comes by mail", "sold Mystery Box. What you get comes with the auction house's mail." in chat(L)[-200:])
+lua(L, "NS.cfg().chat = false", ns)
+n = len(chat(L))
+L.execute("__fire('CHAT_MSG_SYSTEM', 'A buyer has been found for your auction of Runecloth.')")
+check("Settings off: no chat lines for sales", len(chat(L)) == n)
+lua(L, "NS.cfg().chat = true", ns)
 
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)

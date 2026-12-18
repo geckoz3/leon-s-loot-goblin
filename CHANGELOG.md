@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.0 (2026-12-18)
+- **Posts in chat.** Each post says its fees and what you'd make, for example: "posted 27 Runecloth at 96s 99c each.
+  Fees: deposit 8s 10c (back if it sells) and the 5% cut 1g 30s 94c. If it sells you make 24g 87s 79c."
+- **Sales in chat.** When the game says a buyer was found for your auction, Loot Goblin adds what you'll get after the
+  cut, from your auction's price, and this session's running total. The exact amount still comes with the auction
+  house's mail, into the Ledger.
+- **Settings > Posts and sales in chat** turns both off.
+
 ## 2.7.0 (2026-12-18)
 - **Charts: 24 hours.** A new range, first on the row: the last 24 hours, hour by hour. Every hour you scanned in is a
   point (the latest scan that hour), so a single day of scans already draws a line. It works for an item, a category,

@@ -30,6 +30,7 @@ the self-check, a screenshot or a source settles something. Last checked 2026-12
 | Disenchanting | Forever keeps the original game's disenchant results (`tools/disenchant.json`): dust, essences and shards by quality and item level | a disenchant shows other results than the Database page says |
 | Shift-click linking | a shift-clicked item goes through `ChatEdit_InsertLink` (or `ChatFrameUtil.InsertLink`), which we hook after the game's code; the hidden game window doesn't run its own search on it | shift-clicking does nothing on Browse (self-check "link"), or Browse's results flicker to the game's search |
 | Right-click to sell | a right-click on a bag item at the auction house goes through `C_Container.UseContainerItem` and/or `AuctionHouseFrame:SetPostItem`; we hook both after the game's code | right-clicking at the auction house doesn't open Sell (self-check "rightclick") |
+| Sale notices | a sale shows the game's `ERR_AUCTION_SOLD_S` ("A buyer has been found for your auction of %s.") as a `CHAT_MSG_SYSTEM` message, with the item's plain name; the deposit comes back with a sale | no "sold ..." line from Loot Goblin after the game's own sale message |
 | Chart lines | the frame's `CreateLine` with `SetStartPoint`/`SetEndPoint`/`SetThickness` (the modern client has them) | charts show only dots: self-check "charts" says "dots" |
 | Item data | Forever's items are the original game's (wow-classic-items); Forever's own new items aren't in the data and fall back to the game | an item shows "Not in the built-in data" |
 

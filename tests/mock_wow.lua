@@ -197,6 +197,7 @@ C_Container = {
 
 -- ---------------------------------------------------------------- mail
 AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+ERR_AUCTION_SOLD_S = "A buyer has been found for your auction of %s."
 AUCTION_REMOVED_MAIL_SUBJECT = "Auction cancelled: %s"
 __mail = {
   {"Auction House", "Auction successful: Runecloth", 1, 29.5, {"seller", "Runecloth", "Buyerguy", 200000, 200000, 600, 10000, 0, 0, 0, 20}},

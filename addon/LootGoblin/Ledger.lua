@@ -133,6 +133,65 @@ NS.on("AUCTION_HOUSE_AUCTION_CREATED", function()
   if not p then return end
   L.pending = nil
   L.add("posted", p.id, p.name, p.q, p.unit * p.q, p.deposit or 0)
+  L.sayPosted(p)
+end)
+
+-- ---------------------------------------------------------------- (2.8.0) posts and sales in chat
+-- A post: its fees (the deposit, kept only if it doesn't sell, and the auction house's 5% cut) and what you'd make if
+-- it all sells. A sale: the game's "A buyer has been found for your auction of X." gets a line with what you'll get
+-- after the cut, from your auction's price (the exact amount comes with the auction house's mail), and the session's
+-- running total. Settings > "Posts and sales in chat" turns both off.
+L.session = 0
+function L.sayPosted(p)
+  if NS.cfg().chat == false then return end
+  local gross = p.unit * p.q
+  local cut = math.floor(gross * NS.P.CUT + 0.5)
+  local dep = p.deposit or 0
+  NS.say(string.format("posted %s%s at %s%s. Fees: deposit %s (back if it sells) and the 5%% cut %s. If it sells you make %s.",
+    p.q > 1 and (p.q .. " ") or "", p.name or "?", NS.money(p.unit), p.q > 1 and " each" or "",
+    NS.money(dep), NS.money(cut), NS.money(gross - cut)))
+end
+-- the game's sold message as a pattern: "A buyer has been found for your auction of (.+)%."
+function L.soldPattern()
+  local s = rawget(_G, "ERR_AUCTION_SOLD_S")
+  if type(s) ~= "string" then return nil end
+  s = s:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"):gsub("%%%%s", "(.+)")
+  return "^" .. s .. "$"
+end
+-- what a sale of name is worth: your auction of it (My auctions, newest look) or your last post of it here
+function L.soldWhat(name)
+  for _, r in ipairs((NS.sell and NS.sell.owned) or {}) do
+    if not r.sold and r.u and NS.item(r.id) == name then return r.u, r.q end
+  end
+  local list = NS.realm().ledger
+  for i = #list, 1, -1 do
+    local r = list[i]
+    if r.kind == "posted" and r.name == name and r.q and r.q > 0 then return math.floor(r.total / r.q + 0.5), r.q end
+  end
+end
+function L.saySold(name)
+  if NS.cfg().chat == false then return end
+  local unit, q = L.soldWhat(name)
+  if not unit then
+    NS.say(string.format("sold %s. What you get comes with the auction house's mail.", name))
+    return
+  end
+  local gross = unit * (q or 1)
+  local net = gross - math.floor(gross * NS.P.CUT + 0.5)
+  L.session = L.session + net
+  if (q or 1) > 1 then
+    NS.say(string.format("sold %s (your %d at %s each): up to %s after the 5%% cut, by mail. This session: %s.", name, q, NS.money(unit), NS.money(net), NS.money(L.session)))
+  else
+    NS.say(string.format("sold %s for %s: %s after the 5%% cut, by mail. This session: %s.", name, NS.money(unit), NS.money(net), NS.money(L.session)))
+  end
+end
+NS.on("CHAT_MSG_SYSTEM", function(msg)
+  local pat = L.soldPattern()
+  local name = pat and type(msg) == "string" and msg:match(pat)
+  if not name then return end
+  name = name:match("|h%[(.-)%]|h") or name
+  L.saySold(name)
+  if NS.ahOpen and NS.sell then NS.sell.queryOwned() end
 end)
 NS.on("AUCTION_CANCELED", function()
   local p = L.pendingCancel

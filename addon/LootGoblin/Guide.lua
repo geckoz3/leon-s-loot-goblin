@@ -21,7 +21,8 @@ NS.GUIDE = {
     {"Under value", "Listings at or under your deal line (Settings) of their Goblin value that make money after the cut."},
     {"Disenchant", "Gear listed at or under your deal line of what it disenchants into, after the cut."},
     {"Vendor flips", "Listings a vendor pays more for than they cost."},
-    {"Find", "Searches for the item in the auction house's Buy tab, where you buy it."},
+    {"Buy", "Pick a deal, click Buy: it checks the price now. Click Confirm to buy. A price that went up shows in red first."},
+    {"Find", "Searches for the item in the auction house's Buy tab."},
   }},
   {"Sell", "Post what's in your bags at the right price.", {
     {"Posts at", "One step under the lowest other seller, never under your floor; waits at full value when the market is under it."},

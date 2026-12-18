@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 (2026-12-18)
+- **Buy from Deals:** pick a deal and the bar under the list shows it. **Buy** checks the price now: for stackable
+  goods the exact total for that many, for gear the cheapest auction still up. The button turns into **Confirm** with
+  the total, and a second click buys it. If the price went up more than 10% since the scan, it says so in red before
+  you confirm. **Cancel** drops it. A bought deal leaves the list; it reaches the Ledger with the auction house's mail.
+- **Find** stays on each row, to look an item up in the auction house's own Buy tab.
+
 ## 1.3.0 (2026-12-18)
 Needs a full game restart (two new files).
 - **Database** page (sidebar, under Ledger): search every item by name: the 33,000 in the new built-in data and every

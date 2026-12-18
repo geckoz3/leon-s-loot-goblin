@@ -278,11 +278,11 @@ end)
 UI.dealKind = "all"
 UI.addPage("deals", "Deals", function(pf, K)
   local W = UI.BW
-  local top = UI.section(pf, K, 0, 0, W, 84, "Deals", "From your last full scan: at or under your deal line of their value or of what they disenchant into, or what a vendor pays more for.")
+  local top = UI.section(pf, K, 0, 0, W, 84, "Deals", "From your last full scan: under your deal line of their value or disenchant worth, or what a vendor pays more for. Pick one, then Buy.")
   UI.dealSeg = K.seg(top, {{"all", "All"}, {"value", "Under value"}, {"disenchant", "Disenchant"}, {"vendor", "Vendor flips"}},
     function() return UI.dealKind end, function(v) UI.dealKind = v; UI.refresh() end, 92)
   UI.dealSeg:SetPoint("TOPRIGHT", -14, -10)
-  UI.dealList = K.list(pf, W, UI.BH - 94, {
+  UI.dealList = K.list(pf, W, UI.BH - 154, {
     {"", 26, function(r) return r.id end, icon = true},
     {"Item", W - 548, function(r) return nameOf(r.id) end},
     {"Qty", 40, function(r) return tostring(r.q) end, right = true},
@@ -294,14 +294,57 @@ UI.addPage("deals", "Deals", function(pf, K)
     {"Profit", 100, function(r) return NS.C.green .. NS.money(r.profit, true) .. "|r" end, right = true},
     {"", 84, nil, button = "Find", click = function(r) local ok, why = NS.findInAH((NS.item(r.id))); if not ok then NS.say(why) end end,
       usable = function() return NS.ahOpen, "open the auction house first" end},
-  })
+  }, 22, function(r) UI.dealPick = r; if NS.buy.state and NS.buy.state.deal ~= r then NS.buy.reset() end; UI.refresh() end)
   UI.dealList:SetPoint("TOPLEFT", 0, -94)
+  -- (1.4.0) the buy bar: the picked deal, Buy (checks the price), then Confirm (buys)
+  local bar = K.card(pf, W, 50)
+  bar:SetPoint("TOPLEFT", 0, -(UI.BH - 50))
+  UI.buyText = K.text(bar, 12, K.C.text); UI.buyText:SetPoint("LEFT", 14, 0); UI.buyText:SetWidth(W - 340)
+  UI.buyBtn = K.button(bar, "Buy", 190, 30, true)
+  UI.buyBtn:SetPoint("RIGHT", -112, 0)
+  UI.buyBtn.tip = "First click checks the price now; the second buys. One click, one step: the game only buys on a click."
+  UI.buyBtn:SetScript("OnClick", function()
+    local st = NS.buy.state
+    local ok, why
+    if st and st.step == "confirm" and st.deal == UI.dealPick then ok, why = NS.buy.confirm() else ok, why = NS.buy.start(UI.dealPick) end
+    if ok == false and why then NS.say(why) end
+    UI.refresh()
+  end)
+  UI.buyCancel = K.button(bar, "Cancel", 90, 30)
+  UI.buyCancel:SetPoint("RIGHT", -14, 0)
+  UI.buyCancel:SetScript("OnClick", function() NS.buy.reset(); UI.refresh() end)
 end, function()
   local out = {}
   for _, d in ipairs(NS.realm().deals) do if UI.dealKind == "all" or d.kind == UI.dealKind then table.insert(out, d) end end
   UI.dealSeg:Sync()
+  local still = false
+  for _, d in ipairs(out) do if d == UI.dealPick then still = true end end
+  if not still then UI.dealPick = out[1] end
+  UI.dealList.selected = UI.dealPick
+  UI.buyShow()
   UI.dealList:SetData(out, "No deals yet. Run a full scan at the auction house; deals are listings at or under " .. NS.cfg().dealPct .. "% of their Goblin value.")
 end)
+
+-- the buy bar's text and button for the picked deal and where its purchase stands
+function UI.buyShow()
+  local d, st = UI.dealPick, NS.buy.state
+  if st and st.deal ~= d then st = nil end
+  if not d then UI.buyText:SetText(NS.C.grey .. "Pick a deal to buy it.|r"); UI.buyBtn:SetLabel("Buy"); UI.buyBtn:SetUsable(false, "pick a deal"); UI.buyCancel:SetUsable(false); return end
+  local what = string.format("%d %s at %s each", d.q, UI.nameOf(d.id), NS.money(d.u))
+  if not st then
+    UI.buyText:SetText(what); UI.buyBtn:SetLabel("Buy")
+    UI.buyBtn:SetUsable(NS.ahOpen, "open the auction house first"); UI.buyCancel:SetUsable(false)
+  elseif st.step == "check" then
+    UI.buyText:SetText(what .. NS.C.grey .. "  checking the price...|r"); UI.buyBtn:SetLabel("Checking..."); UI.buyBtn:SetUsable(false, "waiting for the auction house"); UI.buyCancel:SetUsable(true)
+  elseif st.step == "confirm" then
+    local warn = NS.buy.dearer() and (NS.C.red .. "  price is up: " .. NS.money(st.unit, true) .. " each now|r") or ""
+    UI.buyText:SetText(string.format("%d %s for %s", st.q, UI.nameOf(d.id), NS.money(st.total)) .. warn)
+    UI.buyBtn:SetLabel("Confirm " .. NS.money(st.total, true)); UI.buyBtn:SetUsable(true); UI.buyCancel:SetUsable(true)
+  else
+    UI.buyText:SetText(what .. NS.C.grey .. "  buying...|r"); UI.buyBtn:SetLabel("Buying..."); UI.buyBtn:SetUsable(false, "waiting for the auction house"); UI.buyCancel:SetUsable(false)
+  end
+end
+NS.on("LG_BUY", function() if UI.current == "deals" then UI.refresh() end end)
 
 -- ---------------------------------------------------------------- Ledger
 UI.ledgerKind = "all"

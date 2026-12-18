@@ -2,7 +2,7 @@
 ## Title: |cff59e68cLeon's Loot Goblin|r
 ## Notes: Auction house prices, deals, selling and a ledger for WoW: Forever (/goblin). A modern take on Auctioneer.
 ## Author: geckoz3
-## Version: 1.3.0
+## Version: 1.4.0
 ## SavedVariables: LootGoblinDB, LootGoblinCheckDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## AddonCompartmentFunc: LootGoblin_OnCompartmentClick

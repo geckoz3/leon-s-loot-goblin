@@ -61,7 +61,7 @@ function GetItemInfo(id)
   id = tonumber(id) or tonumber(tostring(id):match("item:(%d+)"))
   local it = __items[id]
   if not it then return nil end
-  return it[1], link(id), it[2], 60, 1, "Trade Goods", "Cloth", 20, "", 132903, it[3]
+  return it[1], link(id), it[2], 60, 1, "Trade Goods", "Cloth", it[4] and 20 or 1, "", 132903, it[3]
 end
 C_Item = {
   GetItemInfoInstant = function(x)
@@ -128,7 +128,12 @@ C_AuctionHouse = {
     return rows[i]
   end,
   GetNumItemSearchResults = function() return 1 end,
-  GetItemSearchResultInfo = function(key, i) return {buyoutAmount = 240000, quantity = 1, containsOwnerItem = false} end,
+  GetItemSearchResultInfo = function(key, i) return {buyoutAmount = 240000, quantity = 1, containsOwnerItem = false, auctionID = 777} end,
+  -- buying: the price the game quotes for a commodity, then the purchase
+  StartCommoditiesPurchase = function(id, q) __startedBuy = {id, q}; local u = __commodityPrice or 3000; __fire("COMMODITY_PRICE_UPDATED", u, u * q) end,
+  ConfirmCommoditiesPurchase = function(id, q) __bought = {id, q}; __fire("COMMODITY_PURCHASE_SUCCEEDED") end,
+  CancelCommoditiesPurchase = function() __cancelledBuy = true end,
+  PlaceBid = function(aid, amount) __bid = {aid, amount}; __fire("AUCTION_HOUSE_PURCHASE_COMPLETED", aid) end,
   IsSellItemValid = function(loc) return __bags[loc.bag] and __bags[loc.bag][loc.slot] ~= nil end,
   GetItemCommodityStatus = function(loc) local s = __bags[loc.bag][loc.slot]; return __items[s.itemID][4] and 2 or 1 end,
   CalculateCommodityDeposit = function(id, dur, qty) return 15 * qty * dur end,

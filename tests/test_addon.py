@@ -307,28 +307,11 @@ check("Confirm buys that auction out at its buyout", list(L.eval("__bid").values
 L.execute("__fire('AUCTION_HOUSE_CLOSED'); __fire('AUCTION_HOUSE_SHOW')")
 check("closing the auction house drops a purchase in progress", lua(L, "return NS.buy.state == nil", ns))
 
-# ---------------------------------------------------------------- (1.5.0) per-item rules
-lua(L, "NS.sell.setRule(14047, 'fixed', 12000, 3)", ns)
-p, w = lua(L, "local p, w = NS.sell.suggest(14047, 9700); return p, w", ns)
-check("Fixed price rule: posts at 1g 20s whatever the market", p == 12000 and "your rule" in w, (p, w))
-lua(L, "NS.sell.setRule(14047, 'min', 9900)", ns)
-p, w = lua(L, "local p, w = NS.sell.suggest(14047, 9700); return p, w", ns)
-check("Never under 99s: the lowest is 97s, so it posts at 99s", p == 9900 and "never under" in w, (p, w))
-p = lua(L, "return (NS.sell.suggest(14047, 12000))", ns)
-check("Never under: above it, it undercuts as usual", p == 11999, p)
-lua(L, "NS.sell.setRule(14047, nil); NS.ui.open('sell'); for _, r in ipairs(NS.sell.rows) do if r.id == 14047 then NS.sell.select(r) end end", ns)
-lua(L, "NS.sell.priceBox:SetText('1g 50s'); NS.sell.ruleFixed.scripts.OnClick(NS.sell.ruleFixed)", ns)
-check("the Fixed price button saves the price in the box", lua(L, "local r = NS.realm().rules[14047]; return r.mode, r.price", ns) == ("fixed", 15000))
-lua(L, "local b = NS.sell.durSeg.btns[3]; b.scripts.OnClick(b)", ns)
-check("the duration buttons change the rule's duration, not your setting", lua(L, "return NS.realm().rules[14047].dur, NS.cfg().duration", ns) == (3, 2))
-check("the item's price in the list is marked *", "*" in lua(L, "for i, r in ipairs(NS.sell.list.data) do if r.id == 14047 then return NS.sell.list.cols[4][3](r) end end", ns))
-lua(L, "for _, r in ipairs(NS.sell.rows) do if r.id == 14047 then NS.sell.select(r) end end; NS.sell.postBtn.scripts.OnClick(NS.sell.postBtn)", ns)
-post = lua(L, "local p = __posts[#__posts]; return p[3], p[5]", ns)
-check("a post with a rule uses its price and duration (48 h at 1g 50s)", post == (3, 15000), post)
-L.execute("__msgs = {}"); L.execute("SlashCmdList.LOOTGOBLIN('rules')")
-check("/goblin rules lists it", "Runecloth: always" in re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", chat(L)), chat(L))
-lua(L, "NS.sell.ruleForget.scripts.OnClick(NS.sell.ruleForget)", ns)
-check("Forget clears the rule", lua(L, "return NS.realm().rules[14047] == nil", ns))
+# ---------------------------------------------------------------- (2.1.0) Max; rules are gone
+lua(L, "NS.ui.open('sell'); for _, r in ipairs(NS.sell.rows) do if r.id == 14047 then NS.sell.select(r) end end; NS.sell.qtyBox:SetText('1')", ns)
+lua(L, "NS.sell.maxBtn.scripts.OnClick(NS.sell.maxBtn)", ns)
+check("Max sets How many to every one in your bags (27 Runecloth)", lua(L, "return NS.sell.qtyBox:GetText()", ns) == "27")
+check("rules are gone: no rule buttons, saved rules dropped", lua(L, "return NS.sell.ruleFixed == nil and NS.sell.setRule == nil and NS.realm().rules == nil", ns))
 
 # (2.0.0) closing Loot Goblin's window closes the auction house, with the game's window put back first
 lua(L, "NS.ui.frame:Hide(); NS.ui.frame.scripts.OnHide(NS.ui.frame)", ns)  # the mock's Hide doesn't run OnHide; the game's does

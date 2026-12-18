@@ -16,7 +16,7 @@ with the same look.
 - **Database**: search 33,000 items, with a 30-day price history and what each disenchants into.
 - **Random-suffix gear** priced per suffix: "of the Monkey" and "of the Eagle" each have their own price.
 - **Sell**: posts your bags at the right price, one click per item. It checks the market live, undercuts the lowest
-  seller and never goes under your floor. Save a rule for any item: a fixed price, or never under a price.
+  seller and never goes under your floor.
 - **My auctions**: see who undercut you and take those back one click at a time.
 - **Ledger**: what you sold, bought, posted and what came back, from the auction house's mail.
 - Your theme's colour through the window: the same 20 themes as Leon's Academy, with rounded or square edges.

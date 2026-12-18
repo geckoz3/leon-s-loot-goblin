@@ -32,8 +32,7 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   `UI.hideGameAH`/`UI.showGameAH`, `UI.closeAH`), and the Overview, Deals, Ledger, Guide and Settings pages. Pages
   register with `UI.addPage(key, name, build, refresh, after)` (`after = "first"` for the top); `Sell.lua` adds Browse
   (`NS.browse`), Sell and My auctions.
-- `Sell.lua` (`NS.sell`): bag items, the posting price (`SL.suggest`), per-item rules (`SL.rule`, `realm.rules`),
-  posting, your auctions and cancelling.
+- `Sell.lua` (`NS.sell`): bag items, the posting price (`SL.suggest`), posting, your auctions and cancelling.
 - `Tooltip.lua` (`NS.tip`): the tooltip lines. `Guide.lua`: `NS.GUIDE`. `SelfCheck.lua`: `/goblin selftest`.
 
 ## Rules that bite

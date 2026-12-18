@@ -759,6 +759,11 @@ function NS.makeKit()
           local t = K.icon(r, rowH - 6)
           t:SetPoint("LEFT", c.x - 6, 0)
           r.cells[k] = t
+        elseif c.spark then
+          local sp = K.spark(r, c[2] - 8, rowH - 8)
+          sp.n = c.n
+          sp:SetPoint("LEFT", c.x - 6, 0)
+          r.cells[k] = sp
         elseif c.button then
           local b = K.button(r, c.button, c[2] - 8, rowH - 4)
           b:SetPoint("LEFT", c.x - 6, 0)
@@ -811,6 +816,7 @@ function NS.makeKit()
           for k, c in ipairs(self.cols) do
             local cell = r.cells[k]
             if c.icon then cell:SetTexture(select(5, NS.item(c[3](row))))
+            elseif c.spark then cell:Set(c[3](row))
             elseif c.button then
               local ok, why = true, nil
               if c.usable then ok, why = c.usable(row) end
@@ -823,6 +829,166 @@ function NS.makeKit()
       self.more:SetText(#self.data > self.n and string.format("%d-%d of %d  (scroll)", self.off + 1, math.min(#self.data, self.off + self.n), #self.data) or "")
     end
     return L
+  end
+
+  -- (2.3.0) a chart: lines (and bars) over a run of days, with a few gridlines and their values, and each day's numbers
+  -- on mouse-over. f:Plot(series, opt): series = {{name, values = {v or nil, ...}, color = {r, g, b}, bar = true}};
+  -- opt = {fmt = function(v) -> text, left = "first label", right = "last label", labels = {per point, for the tooltip},
+  -- zero = true (start the scale at 0)}. Bars share the bottom quarter; lines use the whole height.
+  -- The modern client draws lines (CreateLine); without it, each point is a dot.
+  function K.chart(parent, w, h)
+    local f = K.card(parent, w, h, C.deep)
+    f.w, f.h = w, h
+    f.padL, f.padR, f.padT, f.padB = 64, 12, 12, 22
+    f.pool, f.used = {line = {}, dot = {}, bar = {}, hit = {}}, {}
+    f.grid, f.gridT = {}, {}
+    for i = 1, 4 do
+      local g = K.tex(f, "BORDER", {1, 1, 1}, 0.06); g:SetHeight(1)
+      local t = K.text(f, 9, C.mute); t:SetJustifyH("RIGHT"); t:SetWidth(f.padL - 8)
+      f.grid[i], f.gridT[i] = g, t
+    end
+    f.left = K.text(f, 9, C.mute); f.left:SetPoint("BOTTOMLEFT", f.padL, 5)
+    f.right = K.text(f, 9, C.mute); f.right:SetPoint("BOTTOMRIGHT", -f.padR, 5); f.right:SetJustifyH("RIGHT")
+    f.empty = K.text(f, 12, C.mute); f.empty:SetPoint("CENTER"); f.empty:SetJustifyH("CENTER")
+    f.mark = K.tex(f, "OVERLAY", {1, 1, 1}, 0.25); f.mark:SetWidth(1); f.mark:Hide()
+    local function get(kind, make)
+      f.used[kind] = (f.used[kind] or 0) + 1
+      local x = f.pool[kind][f.used[kind]]
+      if not x then x = make(); f.pool[kind][f.used[kind]] = x end
+      if not x then f.used[kind] = f.used[kind] - 1; return nil end
+      x:Show()
+      return x
+    end
+    function f:Plot(series, opt)
+      opt = opt or {}
+      for kind, list in pairs(self.pool) do for _, x in ipairs(list) do x:Hide() end end
+      self.used = {}
+      self.series, self.opt = series, opt
+      local n = 0
+      local lo, hi = math.huge, -math.huge
+      local barHi = 0
+      -- a series has holes (days without a scan), so its length is its highest day, or opt.n (# can't be trusted)
+      for _, s in ipairs(series) do
+        for i in pairs(s.values) do if type(i) == "number" and i > n then n = i end end
+      end
+      n = opt.n or (opt.labels and #opt.labels) or n
+      for _, s in ipairs(series) do
+        for i = 1, n do
+          local v = s.values[i]
+          if v then
+            if s.bar then barHi = math.max(barHi, v) else lo, hi = math.min(lo, v), math.max(hi, v) end
+          end
+        end
+      end
+      self.n = n
+      local any = hi >= lo
+      self.empty:SetText(any and "" or (opt.empty or "Nothing to chart yet: scan the auction house on a few days."))
+      if opt.zero and any then lo = 0 end
+      if any and hi == lo then lo, hi = lo * 0.9, hi * 1.1 + 1 end
+      if any then local pad = (hi - lo) * 0.08; hi = hi + pad; if not opt.zero then lo = math.max(0, lo - pad) end end
+      local W2, H2 = self.w - self.padL - self.padR, self.h - self.padT - self.padB
+      self.W2, self.H2, self.lo, self.hi = W2, H2, lo, hi
+      local fmt = opt.fmt or function(v) return tostring(math.floor(v + 0.5)) end
+      for i = 1, 4 do
+        local y = self.padB + H2 * (i - 1) / 3
+        local g, t = self.grid[i], self.gridT[i]
+        g:ClearAllPoints(); g:SetPoint("BOTTOMLEFT", self.padL, y); g:SetPoint("BOTTOMRIGHT", -self.padR, y)
+        t:ClearAllPoints(); t:SetPoint("RIGHT", self, "BOTTOMLEFT", self.padL - 6, y)
+        g:SetShown(any); t:SetText(any and fmt(lo + (hi - lo) * (i - 1) / 3) or "")
+      end
+      self.left:SetText(any and (opt.left or "") or ""); self.right:SetText(any and (opt.right or "") or "")
+      if not any or n == 0 then return end
+      local function X(i) return self.padL + (n == 1 and W2 / 2 or W2 * (i - 1) / (n - 1)) end
+      local function Y(v) return self.padB + H2 * (v - lo) / (hi - lo) end
+      local bw = math.max(1, math.min(14, W2 / math.max(n, 1) - 2))
+      for _, s in ipairs(series) do
+        local c = s.color or C.line
+        local prevX, prevY
+        for i = 1, n do
+          local v = s.values[i]
+          if v and s.bar then
+            if barHi > 0 then
+              local b = get("bar", function() return K.tex(self, "BORDER", c) end)
+              if b then
+                b:SetColorTexture(c[1], c[2], c[3], 0.35)
+                b:ClearAllPoints(); b:SetPoint("BOTTOM", self, "BOTTOMLEFT", X(i), self.padB)
+                b:SetSize(bw, math.max(1, H2 * 0.25 * v / barHi))
+              end
+            end
+          elseif v then
+            local x, y = X(i), Y(v)
+            if prevX and self.CreateLine then
+              local l = get("line", function() local l = self:CreateLine(nil, "ARTWORK"); return l end)
+              if l then
+                l:SetThickness(2)
+                l:SetColorTexture(c[1], c[2], c[3], 1)
+                l:SetStartPoint("BOTTOMLEFT", prevX, prevY); l:SetEndPoint("BOTTOMLEFT", x, y)
+              end
+            end
+            local d = get("dot", function() return K.tex(self, "OVERLAY", c) end)
+            if d then
+            d:SetColorTexture(c[1], c[2], c[3], 1)
+            d:ClearAllPoints(); d:SetPoint("CENTER", self, "BOTTOMLEFT", x, y); d:SetSize(n > 40 and 2 or 4, n > 40 and 2 or 4)
+            end
+            prevX, prevY = x, y
+          else prevX, prevY = nil, nil end
+        end
+      end
+      -- a strip per day to rest the mouse on: its numbers in a tooltip and a line down the chart
+      local stripW = W2 / math.max(1, n)
+      for i = 1, n do
+        local hb = get("hit", function()
+          local b = CreateFrame("Button", nil, self)
+          b:SetScript("OnEnter", function(me)
+            local ch = me.chart
+            ch.mark:ClearAllPoints(); ch.mark:SetPoint("TOP", ch, "BOTTOMLEFT", me.x, ch.h - ch.padT)
+            ch.mark:SetHeight(ch.H2); ch.mark:Show()
+            if not GameTooltip then return end
+            GameTooltip:SetOwner(me, "ANCHOR_RIGHT")
+            GameTooltip:AddLine((ch.opt.labels and ch.opt.labels[me.i]) or ("Day " .. me.i))
+            local fm = ch.opt.fmt or tostring
+            for _, s in ipairs(ch.series) do
+              local v = s.values[me.i]
+              local c = s.color or C.line
+              GameTooltip:AddDoubleLine(s.name or "", v and (s.fmt or fm)(v) or "-", c[1], c[2], c[3], 1, 1, 1)
+            end
+            GameTooltip:Show()
+          end)
+          b:SetScript("OnLeave", function(me) me.chart.mark:Hide(); if GameTooltip then GameTooltip:Hide() end end)
+          return b
+        end)
+        hb.chart, hb.i, hb.x = self, i, X(i)
+        hb:ClearAllPoints(); hb:SetPoint("BOTTOMLEFT", self.padL + (i - 1) * stripW, self.padB); hb:SetSize(math.max(1, stripW), H2)
+      end
+    end
+    return f
+  end
+  -- (2.3.0) a tiny chart in a list row: the last values as small bars, in the accent
+  function K.spark(parent, w, h)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(w, h)
+    f.bars = {}
+    function f:Set(values)
+      for _, b in ipairs(self.bars) do b:Hide() end
+      values = values or {}
+      local n, lo, hi = self.n or 0, math.huge, -math.huge
+      for i in pairs(values) do if type(i) == "number" and i > n then n = i end end
+      for i = 1, n do local v = values[i]; if v then lo, hi = math.min(lo, v), math.max(hi, v) end end
+      if hi < lo then return end
+      local bw = math.max(1, math.floor(w / math.max(n, 1)) - 1)
+      for i = 1, n do
+        local v = values[i]
+        if v then
+          local b = self.bars[i]
+          if not b then b = K.tex(self, "ARTWORK", C.line); self.bars[i] = b end
+          local frac = hi > lo and (v - lo) / (hi - lo) or 0.5
+          b:ClearAllPoints(); b:SetPoint("BOTTOMLEFT", (i - 1) * (bw + 1), 0)
+          b:SetSize(bw, math.max(2, h * (0.2 + 0.8 * frac)))
+          b:Show()
+        end
+      end
+    end
+    return f
   end
   return K
 end

@@ -13,7 +13,9 @@ with the same look.
   bargain stack or a wall of overpriced ones can't fool it.
 - **Deals**: bargains under value or under their disenchant worth, and items a vendor pays more for. Buy them right
   there: Buy checks the price now, Confirm buys.
-- **Database**: search 33,000 items, with a 30-day price history and what each disenchants into.
+- **Database**: search 33,000 items, with a 30-day price chart and what each disenchants into.
+- **Charts**: one item, a category or the whole market over 7, 14, 30 or 90 days, and your own gold in and out.
+  Rest the mouse on any day for its numbers.
 - **Random-suffix gear** priced per suffix: "of the Monkey" and "of the Eagle" each have their own price.
 - **Sell**: posts your bags at the right price, one click per item. It checks the market live, undercuts the lowest
   seller and never goes under your floor.

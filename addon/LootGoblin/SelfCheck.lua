@@ -108,6 +108,22 @@ add("database", "Built-in item data and disenchanting", function()
   if not (r and r[5][1][1] == 11083) then return "fail", "the disenchant table doesn't give Soul Dust for an item level 30 green" end
   return "pass", string.format("%d items, %d disenchant rules", n, #NS.DATA.disenchant)
 end)
+add("charts", "Charts: lines and price history", function()
+  need(NS.charts, "no charts in this build")
+  local f = NS.ui.frame
+  need(f, "the window isn't built")
+  local lines = f.CreateLine and "lines" or "dots (no CreateLine in this client)"
+  local days, items, oldest = 0, 0, NS.day()
+  for _, it in pairs(NS.realm().items) do
+    items = items + 1
+    for d in pairs(it.d) do if d < oldest then oldest = d end end
+  end
+  days = NS.day() - oldest + 1
+  local idx = NS.P.index(nil, 14)
+  local have = 0
+  for i = 1, 14 do if idx[i] then have = have + 1 end end
+  return "pass", string.format("drawn with %s; %d items, history goes back %d days; market index on %d of 14 days", lines, items, days, have)
+end)
 add("takeover", "Taking over the auction house window", function()
   need(NS.ui and NS.ui.hideGameAH, "no takeover in this build")
   need(NS.ahOpen, "open the auction house, then run the self-check again")

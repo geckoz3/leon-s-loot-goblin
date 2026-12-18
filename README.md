@@ -18,7 +18,8 @@ Opening the auction house opens Loot Goblin in place of the game's window (Setti
 | Sell | Your bags with the price each would post at; live check; Max; Post, then the next item |
 | My auctions | Your auctions, undercut ones first; Cancel next undercut |
 | Ledger | Sold, bought, posted, cancelled and expired, from the auction house's mail and your posts |
-| Database | Search 33,000 items: Goblin value, 30-day price history, disenchant results and worth, your sales |
+| Database | Search 33,000 items: Goblin value, 30-day price chart, disenchant results and worth, your sales |
+| Charts | An item, a category or the whole market over 7 to 90 days (prices, price index, how many listed), and your gold |
 | Guide | Every feature in a line or two |
 | Settings | Undercut, floor, deal line, duration, whole silver, tooltip lines, theme, Rounded or Square edges |
 

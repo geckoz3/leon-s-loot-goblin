@@ -14,7 +14,11 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Goblin value**: what an item really sells around: the weighted median of the last 14 days' market prices, each day
   back counting 0.8 of the day after (`P.value`). Our name for Auctioneer's market price. Never "price" alone.
 - **Trend**: the last 3 days' average market price against the 11 before, in percent.
-- **Movers**: the items with the biggest trends, up and down (Overview).
+- **Movers**: the items with the biggest trends, up and down (Overview), each with a **sparkline** of 14 days.
+- **Price index**: how a category's or the whole market's prices moved (Charts): each day, the median of every item's
+  price against its own usual (its median over the range), 100 on the range's first day. 108 means 8% dearer.
+  Needs 3 items with prices on 2 days or more. Never "average price".
+- **History**: the daily records behind the charts, kept 90 days.
 - **Deal**: a listing at or under the **deal line** (Settings, 70%) of its Goblin value that makes at least 50s after
   the cut; or a **vendor flip**: a listing a vendor pays more for than it costs.
 - **Cut**: the auction house's 5% of a sale. **Deposit**: what posting costs, lost if it doesn't sell.

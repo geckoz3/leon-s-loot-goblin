@@ -253,12 +253,12 @@ NS.HELP = {
   {"scan", "full scan of the auction house (once every 15 minutes)"},
   {"quick", "quick scan: lowest price of everything listed"},
   {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"},
-  {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
+  {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"charts", "open Charts"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
   {"price <item>", "an item's prices in chat (shift-click it in)"},
   {"selftest", "run the self-check, then /reload to save it"},
   {"reset", "put the window back in the middle"},
 }
-local PAGES = {deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
+local PAGES = {charts = "charts", deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
 function NS.slash(msg)
   msg = tostring(msg or "")
   local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")

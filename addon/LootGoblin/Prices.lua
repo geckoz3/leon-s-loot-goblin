@@ -8,7 +8,7 @@
 -- day after it. With one day of scans it's exactly that day's price.
 local _, NS = ...
 NS = NS or {}
-local P = {SPAN = 14, KEEP = 30, DECAY = 0.8, CUT = 0.05}
+local P = {SPAN = 14, KEEP = 90, DECAY = 0.8, CUT = 0.05} -- (2.3.0) 90 days kept, for the charts
 NS.P = P
 
 -- ---------------------------------------------------------------- one day's market price
@@ -187,6 +187,68 @@ function P.migrateLowest()
   return n
 end
 NS.on("LG_LOADED", function() P.migrateLowest(); P.prune() end)
+
+-- ---------------------------------------------------------------- (2.3.0) charts
+-- "Dec 18" for a day number
+function NS.dayLabel(d)
+  local f = date or (os and os.date)
+  return f and f("%b %d", d * 86400 + 43200) or ("day " .. d)
+end
+-- the last `days` days, oldest first: their day numbers and labels
+function P.days(days)
+  local today, out, labels = NS.day(), {}, {}
+  for i = days - 1, 0, -1 do table.insert(out, today - i); table.insert(labels, NS.dayLabel(today - i)) end
+  return out, labels
+end
+-- one item over the last `days` days: market price, lowest, how many listed (nil on days without a scan)
+function P.series(key, days)
+  local ds, labels = P.days(days)
+  local it = P.item(key)
+  local m, lo, q = {}, {}, {}
+  for i, d in ipairs(ds) do
+    local r = it and it.d[d]
+    m[i], lo[i], q[i] = r and r[1] or nil, r and r[2] or nil, r and r[3] or nil
+  end
+  return m, lo, q, labels
+end
+local function median(t)
+  if #t == 0 then return nil end
+  table.sort(t)
+  local k = math.floor((#t + 1) / 2)
+  return #t % 2 == 1 and t[k] or (t[k] + t[k + 1]) / 2
+end
+P.median = median
+-- a price index for many items (the whole market, or those keep(id) says yes to): each item's price against its own
+-- usual price (its median over the range), the median of those each day, scaled to 100 on the range's first day with
+-- one. Items need prices on 2 days or more; a day needs 3 such items. Also each day's total listed and items seen.
+function P.index(keep, days)
+  local ds, labels = P.days(days)
+  local ratios, listed, seen = {}, {}, {}
+  for i = 1, #ds do ratios[i], listed[i], seen[i] = {}, 0, 0 end
+  for key, it in pairs(NS.realm().items) do
+    if type(key) == "number" and (not keep or keep(key)) then
+      local vals = {}
+      for _, d in ipairs(ds) do local r = it.d[d]; if r and r[1] then table.insert(vals, r[1]) end end
+      local base = #vals >= 2 and median(vals) or nil
+      for i, d in ipairs(ds) do
+        local r = it.d[d]
+        if r then
+          if r[3] then listed[i] = listed[i] + r[3] end
+          seen[i] = seen[i] + 1
+          if base and base > 0 and r[1] then table.insert(ratios[i], r[1] / base) end
+        end
+      end
+    end
+  end
+  local idx, first = {}, nil
+  for i = 1, #ds do
+    local m = #ratios[i] >= 3 and median(ratios[i]) or nil
+    if m and not first then first = m end
+    idx[i] = m and first and (m / first * 100) or nil
+    if listed[i] == 0 and seen[i] == 0 then listed[i] = nil end
+  end
+  return idx, listed, labels, seen
+end
 
 -- ---------------------------------------------------------------- public API (other addons, read only)
 -- LootGoblin.API.v1.GetPrice(caller, itemID) -> Goblin value in copper, or nil

@@ -106,6 +106,18 @@ add("database", "Built-in item data and disenchanting", function()
   if not (r and r[5][1][1] == 11083) then return "fail", "the disenchant table doesn't give Soul Dust for an item level 30 green" end
   return "pass", string.format("%d items, %d disenchant rules", n, #NS.DATA.disenchant)
 end)
+add("takeover", "Taking over the auction house window", function()
+  need(NS.ui and NS.ui.hideGameAH, "no takeover in this build")
+  need(NS.ahOpen, "open the auction house, then run the self-check again")
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if not ah then return "fail", "the game's auction house window isn't AuctionHouseFrame on this client" end
+  if NS.ui.mode == "own" then
+    local sc = ah.GetScale and ah:GetScale() or 1
+    if sc > 0.01 then return "fail", "the game's window is still full size behind Loot Goblin" end
+    return "pass", "Loot Goblin is the auction house; the game's window is hidden"
+  end
+  return "pass", "mode: " .. tostring(NS.ui.mode or "off")
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.0 (2026-12-18)
+Loot Goblin takes over the auction house window.
+- **Take over:** opening the auction house now opens Loot Goblin in place of the game's window, on the new Browse
+  page. The game's window stays out of sight while you trade. Closing Loot Goblin (its x or Escape) closes the auction
+  house. Settings > Window and tooltip > **At the auction house** chooses **Take over** (new, the default), **Beside it**
+  (how 1.x opened) or **Off**.
+- **Game window** (header, at the auction house): brings back the game's own window with Loot Goblin docked beside it,
+  for anything Loot Goblin doesn't do yet. **Take over** switches back.
+- **Browse** (new, first in the sidebar): Loot Goblin's own Buy tab.
+  - **Search:** by name and category (Weapons, Armor, Trade goods, Recipes and more). **More results** loads the next page.
+  - **Results:** each item's lowest price, how many are up, and that price against its Goblin value.
+  - **Listings:** pick an item for its listings now, cheapest first, with yours marked.
+  - **Buying:** stackable goods by quantity (type how many: Buy shows the exact total, Confirm buys); gear one auction at
+    a time (pick it: Buy shows its buyout, Confirm buys it out).
+- **Find** on Deals and the Database now searches on Browse.
+- **Bigger window:** 1000 by 620, for Browse's three columns.
+
 ## 1.5.1 (2026-12-18)
 - **Fixed:** the Overview said "Auction house: -Horde" with no realm, because Forever's client answered the realm
   name question with nothing (`GetRealmName` came back empty in `NS.realmKey`). The realm now comes from the next

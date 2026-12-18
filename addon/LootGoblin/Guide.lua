@@ -6,11 +6,19 @@ NS = NS or {}
 
 -- {area, note, {{name, what it does}, ...}}
 NS.GUIDE = {
-  {"The window", "Opens beside the auction house, or anywhere with /goblin.", {
+  {"The window", "Is the auction house when you open one, or opens anywhere with /goblin.", {
+    {"Take over", "Opening the auction house opens Loot Goblin in place of the game's window, on Browse. Closing it closes the auction house."},
+    {"Game window", "In the header at the auction house: the game's own window back, with Loot Goblin beside it. Take over switches back."},
     {"Full scan", "Every auction at once, about once every 15 minutes (the game's limit). Sets market prices and finds deals."},
     {"Quick scan", "The lowest price of everything listed. Any time; fills in days a full scan hasn't."},
     {"Status line", "What the scanner is doing, the bar while it reads, and when the next full scan is allowed."},
     {"Move it", "Drag the header. /goblin reset puts it back in the middle. Escape closes it."},
+  }},
+  {"Browse", "Loot Goblin's own Buy tab.", {
+    {"Search", "Type a name (or nothing, for everything), pick a category, press Search or Enter. More results loads the next page."},
+    {"Results", "Each item's lowest price, how many are up, and that price as a share of its Goblin value."},
+    {"Listings", "Pick an item for its listings now, cheapest first; yours are marked."},
+    {"Buy", "Stackable goods: type how many, Buy shows the exact total, Confirm buys. Gear: pick an auction, Buy, Confirm."},
   }},
   {"Overview", "The state of this auction house.", {
     {"This auction house", "Your realm and faction, how many items have a price, and when you last scanned."},
@@ -22,7 +30,7 @@ NS.GUIDE = {
     {"Disenchant", "Gear listed at or under your deal line of what it disenchants into, after the cut."},
     {"Vendor flips", "Listings a vendor pays more for than they cost."},
     {"Buy", "Pick a deal, click Buy: it checks the price now. Click Confirm to buy. A price that went up shows in red first."},
-    {"Find", "Searches for the item in the auction house's Buy tab."},
+    {"Find", "Searches for the item on Browse (or in the game's Buy tab, when Loot Goblin sits beside it)."},
   }},
   {"Sell", "Post what's in your bags at the right price.", {
     {"Posts at", "One step under the lowest other seller, never under your floor; waits at full value when the market is under it."},
@@ -56,6 +64,7 @@ NS.GUIDE = {
     {"Shift", "Hold Shift on a stack in your bags for the whole stack's worth."},
   }},
   {"Settings", "How it sells, and how it looks.", {
+    {"At the auction house", "Take over (Loot Goblin is the auction house), Beside it (the game's window with Loot Goblin on its right), or Off."},
     {"Undercut, Floor, Deal line, Duration", "How far under to post, the least you'll take, what counts as a deal, and how long auctions last."},
     {"Tooltip lines", "Turn each line on or off."},
     {"Theme", "The same themes as Leon's Academy. Shows after Reload UI."},

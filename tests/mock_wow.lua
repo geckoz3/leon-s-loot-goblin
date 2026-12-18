@@ -9,6 +9,16 @@ function Obj:IsEnabled() return rawget(self, "_en") ~= false end
 function Obj:SetEnabled(v) rawset(self, "_en", v and true or false) end
 function Obj:SetTextColor(r, g, b, a) rawset(self, "color", {r, g, b, a}) end
 GameTooltip.HasScript = function() return true end
+function Obj:HookScript(n, fn)
+  local sc = rawget(self, "scripts") or {}; rawset(self, "scripts", sc)
+  local prev = sc[n]
+  sc[n] = function(...) if prev then prev(...) end; fn(...) end
+end
+function Obj:SetScale(v) rawset(self, "_scale", v) end
+function Obj:GetScale() return rawget(self, "_scale") or 1 end
+function Obj:SetAlpha(v) rawset(self, "_alpha", v) end
+function Obj:GetAlpha() return rawget(self, "_alpha") or 1 end
+function HideUIPanel(f) __hidUIPanel = f; f:Hide(); __fire("AUCTION_HOUSE_CLOSED") end
 function Obj:GetItem() return "x", rawget(self, "_link") end
 STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 function UnitName() return "Leon" end
@@ -106,10 +116,10 @@ C_AuctionHouse = {
     return it[1], 132903, l[2], it[2], true, 60, 0, l[3], 1, l[3], 0, false, nil, l[4], l[4], 0, l[1], true
   end,
   GetReplicateItemLink = function(i) local l = __listings[i + 1]; return l and link(l[1], l[5]) end,
-  SendBrowseQuery = function(q) __browseFull = false; __fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end,
+  SendBrowseQuery = function(q) __lastQuery = q; __browseFull = false; __fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED") end,
   GetBrowseResults = function()
     local r = {{itemKey = {itemID = 14047}, minPrice = 9000, totalQuantity = 110}, {itemKey = {itemID = 12359}, minPrice = 5000, totalQuantity = 40}}
-    if __browseFull then table.insert(r, {itemKey = {itemID = 7910}, minPrice = 70000, totalQuantity = 3}) end
+    if __browseFull then table.insert(r, {itemKey = {itemID = 7910}, minPrice = 70000, totalQuantity = 3}); table.insert(r, {itemKey = {itemID = 9999}, minPrice = 240000, totalQuantity = 1}) end
     return r
   end,
   HasFullBrowseResults = function() return __browseFull end,

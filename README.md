@@ -6,10 +6,13 @@ Soft Slate look and themes from [Leon's Academy](https://github.com/geckoz3/bulw
 
 `/goblin` opens it; it also opens beside the auction house. `/goblin help` lists the commands.
 
+Opening the auction house opens Loot Goblin in place of the game's window (Settings: Take over, Beside it, Off).
+
 ## Pages
 
 | Page | What it's for |
 |---|---|
+| Browse | Search by name and category, an item's listings now, buy by quantity or by auction (Buy, then Confirm) |
 | Overview | This auction house: items priced, last scans, the week's movers, the last 7 days from the Ledger |
 | Deals | Under your deal line of Goblin value or disenchant worth, and vendor flips; Buy, then Confirm |
 | Sell | Your bags with the price each would post at; live check; per-item rules; Post, then the next item |

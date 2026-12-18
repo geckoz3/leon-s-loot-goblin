@@ -78,7 +78,7 @@ for _, c in ipairs({"", "", "deals", "sell", "auctions", "ledger", "database", "
 return table.concat(out, "; ")''', ns)
 check("every page opens and every slash command runs", res == "", res)
 check("sidebar order", list(lua(L, "return NS.ui.order", ns).values()) ==
-      ["overview", "deals", "sell", "auctions", "ledger", "database", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
+      ["browse", "overview", "deals", "sell", "auctions", "ledger", "database", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
 check("scanning away from the auction house says why", "open the auction house first" in chat(L), chat(L)[-300:])
 check("no errors in chat after login and every page", "error" not in chat(L).lower() and ns.lastError is None, ns.lastError)
 
@@ -96,9 +96,8 @@ check("public API takes an item link", L.eval("LootGoblin.API.v1.GetPrice('test'
 
 # ---------------------------------------------------------------- 3. full scan at the auction house
 L.execute("__fire('AUCTION_HOUSE_SHOW')")
-check("the window opens beside the auction house", lua(L, "return NS.ui.frame:IsShown() and NS.ui.docked", ns))
-pt = lua(L, "local p, rel, rp = NS.ui.frame:GetPoint(1); return p .. ' ' .. tostring(rel == AuctionHouseFrame) .. ' ' .. rp", ns)
-check("docked to the auction house's right edge", pt == "TOPLEFT true TOPRIGHT", pt)
+r = lua(L, "return NS.ui.frame:IsShown(), NS.ui.mode, AuctionHouseFrame:GetScale(), AuctionHouseFrame:GetAlpha(), NS.ui.current, NS.ui.switchBtn.shown", ns)
+check("(2.0.0) the auction house opens as Loot Goblin: the game's window shrunk away and invisible, Browse first", r == (True, "own", 0.001, 0, "browse", True), r)
 ok = lua(L, "return NS.scan.full()", ns)
 L.execute("__runTimers()")
 check("full scan runs once though the game's event comes twice", ok and L.eval("__replicates") == 1 and lua(L, "return NS.scan.busy", ns) is None)
@@ -191,7 +190,7 @@ check("Deals page lists both deals", lua(L, "return #NS.ui.dealList.data", ns) =
 lua(L, "NS.ui.dealKind = 'vendor'; NS.ui.refresh()", ns)
 check("Vendor flips filter", lua(L, "return #NS.ui.dealList.data == 1 and NS.ui.dealList.data[1].id == 2589", ns))
 lua(L, "local b = NS.ui.dealList.rows[1].cells[8]; b.scripts.OnClick(b)", ns)
-check("Find searches the auction house's Buy tab for it", L.eval("__searchText") == "Linen Cloth" and L.eval("__searchStarted") and L.eval("__displayMode") == 1)
+check("Find searches for it on Browse", lua(L, "return NS.ui.current, NS.browse.text", ns) == ("browse", "Linen Cloth") and L.eval("__lastQuery.searchString") == "Linen Cloth")
 
 # ---------------------------------------------------------------- 9. ledger from the mail
 L.execute("__fire('MAIL_INBOX_UPDATE'); __fire('MAIL_INBOX_UPDATE')")
@@ -241,6 +240,37 @@ lua(L, "NS.db.box:SetText('zzzz nothing'); NS.db.box.scripts.OnTextChanged(NS.db
 check("Database search with no match is empty", lua(L, "return #NS.db.rows", ns) == 0)
 lua(L, "NS.db.box:SetText(''); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
 
+# ---------------------------------------------------------------- (2.0.0) Browse: search, listings, buying
+lua(L, "NS.ui.open('browse'); NS.browse.cat = 6", ns)
+lua(L, "NS.browse.box:SetText('rune'); NS.browse.go.scripts.OnClick(NS.browse.go)", ns)
+check("Browse: Search sends the name and the category (Trade goods)", L.eval("__lastQuery.searchString") == "rune" and L.eval("__lastQuery.itemClassFilters[1].classID") == 7)
+check("Browse: results listed with lowest and how many are up", lua(L, "local r = NS.browse.list.data[1]; return #NS.browse.list.data, r.key, r.lo, r.q", ns) == (2, 14047, 9000, 110))
+lua(L, "NS.browse.moreBtn.scripts.OnClick(NS.browse.moreBtn)", ns)
+check("Browse: More results adds the next page, then it's done", lua(L, "return #NS.browse.results, NS.browse.full", ns) == (4, True))
+lua(L, "NS.browse.select(NS.browse.results[1])", ns)
+r = lua(L, "local b = NS.browse; return #b.listings, b.commodity, b.sel.u, b.qtyBox:GetText(), b.qtyBox.shown", ns)
+check("Browse: picking Runecloth shows its 3 listings, cheapest not yours picked, 40 to buy", r == (3, True, 9700, "40", True), r)
+L.execute("__commodityPrice = nil")
+lua(L, "NS.browse.buyBtn.scripts.OnClick(NS.browse.buyBtn)", ns)
+r = lua(L, "local s = NS.buy.state; return s.kind, s.step, s.q, NS.browse.buyBtn.t:GetText()", ns)
+check("Browse Buy on stackable goods: asks the exact price of 40, then Confirm", r[0:3] == ("commodity", "confirm", 40) and r[3].startswith("Confirm"), r)
+lua(L, "NS.browse.buyBtn.scripts.OnClick(NS.browse.buyBtn)", ns)
+check("Browse Confirm buys the 40", list(L.eval("__bought").values()) == [14047, 40])
+lua(L, "for _, r in ipairs(NS.browse.results) do if r.id == 9999 then NS.browse.select(r) end end", ns)
+r = lua(L, "local b = NS.browse; return b.commodity, b.sel and b.sel.auctionID, b.qtyBox.shown", ns)
+check("Browse: gear lists single auctions, no quantity box", r == (False, 777, False), r)
+lua(L, "NS.browse.buyBtn.scripts.OnClick(NS.browse.buyBtn)", ns)
+check("Browse Buy on an auction: straight to Confirm with its buyout", lua(L, "local s = NS.buy.state; return s.step, s.total", ns) == ("confirm", 240000))
+lua(L, "NS.browse.buyBtn.scripts.OnClick(NS.browse.buyBtn)", ns)
+check("Browse Confirm buys that auction out", list(L.eval("__bid").values()) == [777, 240000])
+lua(L, "NS.ui.switchBtn.scripts.OnClick(NS.ui.switchBtn)", ns)
+r = lua(L, "local p, rel, rp = NS.ui.frame:GetPoint(1); return NS.ui.mode, AuctionHouseFrame:GetScale(), AuctionHouseFrame:GetAlpha(), p, rel == AuctionHouseFrame, rp, NS.ui.switchBtn.t:GetText()", ns)
+check("Game window: the game's window comes back, Loot Goblin docks on its right", r == ("beside", 1, 1, "TOPLEFT", True, "TOPRIGHT", "Take over"), r)
+lua(L, "NS.ui.switchBtn.scripts.OnClick(NS.ui.switchBtn)", ns)
+check("Take over: back to Loot Goblin as the auction house", lua(L, "return NS.ui.mode, AuctionHouseFrame:GetScale()", ns) == ("own", 0.001))
+lua(L, "AuctionHouseFrame:SetScale(0.9); AuctionHouseFrame:SetAlpha(1); AuctionHouseFrame.scripts.OnShow(AuctionHouseFrame)", ns)
+check("the game re-fitting its window (it shows again) is undone at once", lua(L, "return AuctionHouseFrame:GetScale(), AuctionHouseFrame:GetAlpha()", ns) == (0.001, 0))
+
 # ---------------------------------------------------------------- (1.4.0) buying from Deals
 lua(L, "NS.ui.dealKind = 'all'; NS.ui.open('deals')", ns)
 lua(L, "for _, d in ipairs(NS.realm().deals) do if d.id == 14047 then NS.ui.dealList.rows[1].scripts.OnClick({row = d}) end end", ns)
@@ -287,6 +317,17 @@ L.execute("__msgs = {}"); L.execute("SlashCmdList.LOOTGOBLIN('rules')")
 check("/goblin rules lists it", "Runecloth: always" in re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", chat(L)), chat(L))
 lua(L, "NS.sell.ruleForget.scripts.OnClick(NS.sell.ruleForget)", ns)
 check("Forget clears the rule", lua(L, "return NS.realm().rules[14047] == nil", ns))
+
+# (2.0.0) closing Loot Goblin's window closes the auction house, with the game's window put back first
+lua(L, "NS.ui.frame:Hide(); NS.ui.frame.scripts.OnHide(NS.ui.frame)", ns)  # the mock's Hide doesn't run OnHide; the game's does
+check("closing the window closes the auction house", L.eval("__hidUIPanel") is not None and lua(L, "return NS.ahOpen", ns) is False)
+check("the game's window is put back as it was", lua(L, "return AuctionHouseFrame:GetScale(), AuctionHouseFrame:GetAlpha()", ns) == (1, 1))
+lua(L, "NS.cfg().ahMode = 'beside'", ns); L.execute("__fire('AUCTION_HOUSE_SHOW')")
+pt = lua(L, "local p, rel, rp = NS.ui.frame:GetPoint(1); return NS.ui.mode .. ' ' .. p .. ' ' .. tostring(rel == AuctionHouseFrame) .. ' ' .. rp", ns)
+check("Settings Beside it: opens beside the game's window, as before", pt == "beside TOPLEFT true TOPRIGHT", pt)
+L.execute("__fire('AUCTION_HOUSE_CLOSED')"); lua(L, "NS.cfg().ahMode = 'off'", ns); L.execute("__fire('AUCTION_HOUSE_SHOW')")
+check("Settings Off: Loot Goblin stays closed", lua(L, "return NS.ui.frame:IsShown()", ns) is False)
+L.execute("__fire('AUCTION_HOUSE_CLOSED')"); lua(L, "NS.cfg().ahMode = nil", ns); L.execute("__fire('AUCTION_HOUSE_SHOW')")
 
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)

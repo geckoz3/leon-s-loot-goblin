@@ -5,6 +5,9 @@ with the same look.
 
 ## What it does
 
+- **It is the auction house:** opening the auction house opens Loot Goblin in place of the game's window. Search,
+  browse categories, see listings and buy, all in one window, with the game's own window a click away.
+
 - **Full scan** of the whole auction house, as often as the game allows, without freezing your game.
 - **Goblin value** on every tooltip: what an item really sells around, from your scans over the last 14 days. One
   bargain stack or a wall of overpriced ones can't fool it.

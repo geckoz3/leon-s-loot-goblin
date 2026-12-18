@@ -40,6 +40,17 @@ function __runTimers(rounds)
   end
 end
 
+-- (2.4.0) hooksecurefunc runs the hook after the original; chat linking as the game does it
+function hooksecurefunc(t, name, fn)
+  if type(t) == "string" then t, name, fn = _G, t, name end
+  local orig = t[name]
+  t[name] = function(...) local r = orig(...); fn(...); return r end
+end
+__chatOpen = false
+__chatLinks = {}
+function ChatEdit_GetActiveWindow() return __chatOpen and {} or nil end
+function ChatEdit_InsertLink(link) if __chatOpen then table.insert(__chatLinks, link); return true end return false end
+
 -- events: every frame that registered it hears it
 function __fire(e, ...)
   for _, f in ipairs(__frames) do
@@ -63,7 +74,7 @@ __items = {
 }
 __suffix = {[1019] = " of the Monkey", [1020] = " of the Eagle", [1021] = " of the Bear"}
 -- a link; sfx: the random suffix id (the 7th field after the item id)
-local function link(id, sfx)
+function link(id, sfx)
   local it = __items[id]
   return it and string.format("|cff1eff00|Hitem:%d::::::%s::60:::::|h[%s%s]|h|r", id, sfx and tostring(sfx) or "", it[1], sfx and __suffix[sfx] or "")
 end

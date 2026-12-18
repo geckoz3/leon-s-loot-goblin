@@ -15,7 +15,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
 - `Data.lua` (`NS.DATA`): built by `tools/build_data.py` from wow-classic-items (MIT) and `tools/disenchant.json`
   (ours). Never edit it by hand: change the tool or the JSON and rebuild. Items are packed strings read on demand.
 - `Database.lua` (`NS.db`): the item data (`DB.get`), search, disenchanting (`DB.deRule`, `DB.deValue`), the
-  Database page, and the Charts page (`NS.charts`: an item, a category, the whole market or your gold).
+  Database page, the Charts page (`NS.charts`: an item, a category, the whole market or your gold), and shift-click
+  linking into the searches (`NS.link`, hooked after the game's `ChatEdit_InsertLink`).
 - `Core.lua`: saved data (`LootGoblinDB`: `cfg`, and `realms[realm-faction]` with `items`, `deals`, `ledger`, `seen`),
   one event frame (`NS.on(event, fn)`; our own messages start `LG_` and go through `NS.emit`), safe calls (`NS.V`,
   `NS.api`), money and time helpers, `/goblin`.

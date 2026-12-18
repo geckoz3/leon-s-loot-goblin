@@ -341,3 +341,68 @@ function CH.show(key)
   CH.subject, CH.key = "item", key
   UI.open("charts")
 end
+
+-- ---------------------------------------------------------------- (2.4.0) shift-click an item into a search
+-- Shift-clicking an item (bags, chat, a tooltip's link, a loot window) while one of our search boxes has the cursor,
+-- or while Loot Goblin is open on Browse, Database or Charts with no chat line open, puts that item there:
+--  * Browse searches its name and opens its listings when it comes back;
+--  * Database searches its name and shows its card;
+--  * Charts charts it.
+-- The game inserts a shift-clicked link through ChatEdit_InsertLink (and ChatFrameUtil.InsertLink on newer clients);
+-- we hook both after the game's own code (hooksecurefunc), so chat linking keeps working as before.
+local LK = {}
+NS.link = LK
+-- the page a shift-click goes to now, or nil
+function LK.target()
+  for _, b in ipairs({{NS.browse.box, "browse"}, {DB.box, "database"}, {CH.box, "charts"}}) do
+    if b[1] and b[1].HasFocus and b[1]:HasFocus() then return b[2] end
+  end
+  if not (UI.frame and UI.frame:IsShown()) then return nil end
+  local active = rawget(_G, "ChatEdit_GetActiveWindow")
+  if active and NS.V(active) then return nil end
+  local p = UI.current
+  if p == "browse" or p == "database" or p == "charts" then return p end
+end
+function LK.put(link)
+  if type(link) ~= "string" or not link:find("|Hitem:") then return false end
+  local key = NS.keyOf(link)
+  if not key then return false end
+  -- the game may pass the same link through two of its functions: once is enough
+  local now = (GetTime and GetTime()) or NS.now()
+  if LK.last == link and LK.at and now - LK.at < 0.3 then return false end
+  local page = LK.target()
+  if not page then return false end
+  LK.last, LK.at = link, now
+  local name = NS.item(NS.baseId(key)) or link:match("|h%[(.-)%]|h")
+  if not name then return false end
+  if page == "browse" then
+    local box = NS.browse.box
+    box:SetText(name); box:ClearFocus()
+    local ok, why = NS.browse.search(name, key)
+    if not ok then NS.say(why) end
+  elseif page == "database" then
+    DB.box:SetText(name); DB.box:ClearFocus()
+    DB.dirty = true
+    DB.sel = key
+    UI.show("database")
+  else
+    CH.box:SetText(name); CH.box:ClearFocus()
+    CH.subject, CH.key = "item", key
+    UI.show("charts")
+  end
+  return true
+end
+function LK.hook()
+  if LK.hooks or not hooksecurefunc then return end
+  LK.hooks = {}
+  if type(rawget(_G, "ChatEdit_InsertLink")) == "function" then
+    pcall(hooksecurefunc, "ChatEdit_InsertLink", function(link) LK.put(link) end)
+    table.insert(LK.hooks, "ChatEdit_InsertLink")
+  end
+  local CF = rawget(_G, "ChatFrameUtil")
+  if type(CF) == "table" and type(CF.InsertLink) == "function" then
+    pcall(hooksecurefunc, CF, "InsertLink", function(link) LK.put(link) end)
+    table.insert(LK.hooks, "ChatFrameUtil.InsertLink")
+  end
+end
+NS.on("PLAYER_LOGIN", function() LK.hook() end)

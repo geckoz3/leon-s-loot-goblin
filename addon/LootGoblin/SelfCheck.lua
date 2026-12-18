@@ -124,6 +124,12 @@ add("charts", "Charts: lines and price history", function()
   for i = 1, 14 do if idx[i] then have = have + 1 end end
   return "pass", string.format("drawn with %s; %d items, history goes back %d days; market index on %d of 14 days", lines, items, days, have)
 end)
+add("link", "Shift-click an item into a search", function()
+  need(NS.link, "no shift-click linking in this build")
+  local h = NS.link.hooks
+  if not h or #h == 0 then return "fail", "the game has neither ChatEdit_InsertLink nor ChatFrameUtil.InsertLink to hook" end
+  return "pass", "listening through " .. table.concat(h, " and ")
+end)
 add("takeover", "Taking over the auction house window", function()
   need(NS.ui and NS.ui.hideGameAH, "no takeover in this build")
   need(NS.ahOpen, "open the auction house, then run the self-check again")

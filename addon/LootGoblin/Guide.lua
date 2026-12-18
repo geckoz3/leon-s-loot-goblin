@@ -24,6 +24,7 @@ NS.GUIDE = {
   }},
   {"Browse", "Loot Goblin's own Buy tab.", {
     {"Search", "Type a name (or nothing, for everything), pick a category, press Search or Enter. More results loads the next page."},
+    {"Shift-click", "Shift-click an item (bags, chat, loot) while Browse is open: it searches for it and opens its listings. Works on Database and Charts too."},
     {"Results", "Each item's lowest price, how many are up, and that price as a share of its Goblin value."},
     {"Listings", "Pick an item for its listings now, cheapest first; yours are marked."},
     {"Buy", "Stackable goods: type how many, Buy shows the exact total, Confirm buys. Gear: pick an auction, Buy, Confirm."},
@@ -58,7 +59,8 @@ NS.GUIDE = {
   {"Database", "Every item, built in or scanned.", {
     {"Search", "Type part of a name: every item in the built-in data, plus every suffix variant you've scanned. Empty: your priced items, most valuable first."},
     {"Item card", "Its Goblin value, lowest, listings, trend, vendor price and your sales."},
-    {"Price history", "Bars for each of the last 30 days' market price, today on the right."},
+    {"Price history", "Lowest and market price over the last 30 days as lines; rest the mouse on a day for its numbers. Chart opens it on Charts."},
+    {"Shift-click", "Shift-click an item while the Database is open (or its search box has the cursor) to show its card."},
     {"Disenchant", "What it turns into, the chance of each, and what that's worth at your prices."},
     {"Built-in data", "Names, levels, qualities and vendor prices of 33,000 items, known before any scan."},
   }},
@@ -66,6 +68,7 @@ NS.GUIDE = {
     {"An item", "Type a name, press Enter: its lowest and market price each day as lines, how many were listed as bars. The Database's Chart button opens one here."},
     {"A category, Whole market", "A price index: every item's price against its usual, 100 on the range's first day. 108 means 8% dearer."},
     {"Your gold", "Sales after the cut and buys each day, from the Ledger."},
+    {"Shift-click", "Shift-click an item while Charts is open to chart it."},
     {"Range and numbers", "7, 14, 30 or 90 days (prices are kept 90 days). Rest the mouse on a day for its numbers."},
   }},
   {"Tooltips", "Prices on every item tooltip.", {

@@ -20,6 +20,8 @@ the self-check, a screenshot or a source settles something. Last checked 2026-12
 | Whole silver | commodity prices must be whole silver, as on retail | posts refused with copper prices: keep **Prices in whole silver** on |
 | Cut | 5% of the sale | Ledger's cut differs from 5% of the price |
 | Factions | each faction has its own auction house (data is kept per realm and faction) | the same prices under both factions |
+| Buying | commodities: `StartCommoditiesPurchase`, then `COMMODITY_PRICE_UPDATED`, then `ConfirmCommoditiesPurchase` on a click; items: `PlaceBid(auctionID, buyout)` on a click, then `AUCTION_HOUSE_PURCHASE_COMPLETED` | Buy stays on Checking..., or Confirm errors in chat |
+| Commodity or not | an item that stacks above 1 is a commodity | Buy on stackable goods says it can't find one listed |
 | Owned auctions | `OwnedAuctionInfo.buyoutAmount` is per item for both kinds | My auctions shows a stack's price as each |
 | Mail | invoices from `GetInboxInvoiceInfo` ("seller", "buyer"); subjects from `AUCTION_EXPIRED_MAIL_SUBJECT` and `AUCTION_REMOVED_MAIL_SUBJECT` | Ledger stays empty after opening the mailbox |
 | Disenchanting | Forever keeps the original game's disenchant results (`tools/disenchant.json`): dust, essences and shards by quality and item level | a disenchant shows other results than the Database page says |

@@ -228,13 +228,15 @@ local function answer(id, read)
   local p = S.pending[id]
   if not p then return end
   S.pending[id] = nil
-  local out = {lowest = nil, mine = nil, q = 0, n = 0}
+  local out = {lowest = nil, mine = nil, q = 0, n = 0, rows = {}}
   for _, r in ipairs(read(p.key)) do
+    table.insert(out.rows, r)
     out.q, out.n = out.q + (r.q or 1), out.n + 1
     if r.mine then
       if not out.mine or r.u < out.mine then out.mine = r.u end
     elseif not out.lowest or r.u < out.lowest then out.lowest = r.u end
   end
+  table.sort(out.rows, function(a, b) return a.u < b.u end)
   if out.lowest then NS.P.saw(NS.keyOf(p.key) or id, out.lowest, out.q) end
   if p.cb then pcall(p.cb, out) end
   NS.emit("LG_SEARCH", id, out)
@@ -262,7 +264,8 @@ NS.on("ITEM_SEARCH_RESULTS_UPDATED", function(key)
       local r = NS.V(AH("GetItemSearchResultInfo"), k, i)
       local q = r and (r.quantity or 1) or 1
       if r and r.buyoutAmount then
-        table.insert(rows, {u = math.floor(r.buyoutAmount / math.max(1, q) + 0.5), q = q, mine = r.containsOwnerItem})
+        table.insert(rows, {u = math.floor(r.buyoutAmount / math.max(1, q) + 0.5), q = q, mine = r.containsOwnerItem,
+          auctionID = r.auctionID, buyout = r.buyoutAmount})
       end
     end
     return rows
@@ -282,3 +285,94 @@ function NS.findInAH(name)
   pcall(bar.StartSearch, bar)
   return true
 end
+
+-- ---------------------------------------------------------------- buying (1.4.0)
+-- Two clicks a buy, because the game only buys on a click:
+--  * Stackable goods (commodities): the first click asks the game for the exact price of that many
+--    (StartCommoditiesPurchase); the button then shows the total, and the second click confirms it.
+--  * Everything else: the first click looks up the item's live listings and picks the cheapest auction not yours;
+--    the second click buys it out (PlaceBid at its buyout).
+-- A price that went up more than 10% since the scan is shown in red before you confirm. Closing the auction house,
+-- Cancel, or picking another deal drops it. The purchase reaches the Ledger with the auction house's mail.
+local B = {}
+NS.buy = B
+function B.isCommodity(id)
+  local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local stack = select(8, NS.V(gi, NS.baseId(id)))
+  return type(stack) == "number" and stack > 1
+end
+function B.reset(why)
+  local st = B.state
+  B.state = nil
+  if st and st.kind == "commodity" and st.step ~= "check" then NS.V(AH("CancelCommoditiesPurchase")) end
+  if why then NS.say(why) end
+  NS.emit("LG_BUY")
+end
+-- first click: d is a deal ({id, u, q}); returns false and why when it can't start
+function B.start(d)
+  if not NS.ahOpen then return false, "open the auction house first" end
+  if not d then return false, "pick a deal first" end
+  if B.state then B.reset() end
+  local id = NS.baseId(d.id)
+  if B.isCommodity(d.id) then
+    if not AH("StartCommoditiesPurchase") then return false, "this client can't buy from here" end
+    B.state = {deal = d, kind = "commodity", step = "check", id = id, q = d.q}
+    NS.V(AH("StartCommoditiesPurchase"), id, d.q)
+  else
+    B.state = {deal = d, kind = "item", step = "check", id = id, q = 1}
+    local ok, why = S.search(type(d.id) == "string" and {itemID = id, itemSuffix = tonumber(d.id:match(":(%-?%d+)$")) or 0, itemLevel = 0, battlePetSpeciesID = 0} or id,
+      function(res)
+        local st = B.state
+        if not st or st.deal ~= d then return end
+        for _, r in ipairs(res.rows) do
+          if not r.mine and r.auctionID and r.buyout then st.auctionID, st.unit, st.total = r.auctionID, r.u, r.buyout; break end
+        end
+        if st.auctionID then st.step = "confirm" else B.reset("it's gone: nobody else has one listed now") end
+        NS.emit("LG_BUY")
+      end)
+    if not ok then B.state = nil; return false, why end
+  end
+  NS.emit("LG_BUY")
+  return true
+end
+NS.on("COMMODITY_PRICE_UPDATED", function(unit, total)
+  local st = B.state
+  if not (st and st.kind == "commodity") then return end
+  st.unit, st.total, st.step = unit, total, "confirm"
+  NS.emit("LG_BUY")
+end)
+NS.on("COMMODITY_PRICE_UNAVAILABLE", function() if B.state and B.state.kind == "commodity" then B.reset("not enough listed at that price any more") end end)
+-- the price went up more than 10% from the deal's
+function B.dearer()
+  local st = B.state
+  return st and st.unit and st.deal.u and st.unit > st.deal.u * 1.1 or false
+end
+-- second click
+function B.confirm()
+  local st = B.state
+  if not (st and st.step == "confirm") then return false, "check the price first" end
+  if not NS.ahOpen then B.reset(); return false, "open the auction house first" end
+  st.step = "buying"
+  local ok, err
+  if st.kind == "commodity" then ok, err = pcall(AH("ConfirmCommoditiesPurchase"), st.id, st.q)
+  else ok, err = pcall(AH("PlaceBid"), st.auctionID, st.total) end
+  if not ok then B.reset("the game refused the purchase: " .. tostring(err)); return false end
+  NS.emit("LG_BUY")
+  return true
+end
+local function bought()
+  local st = B.state
+  if not st then return end
+  local deals = NS.realm().deals
+  for i = #deals, 1, -1 do if deals[i] == st.deal then table.remove(deals, i) end end
+  B.state = nil
+  NS.say(string.format("bought %d %s for %s.", st.q, (NS.item(st.id)), NS.money(st.total)))
+  NS.emit("LG_BUY")
+end
+NS.on("COMMODITY_PURCHASE_SUCCEEDED", function() if B.state and B.state.kind == "commodity" then bought() end end)
+NS.on("COMMODITY_PURCHASE_FAILED", function() if B.state and B.state.kind == "commodity" then B.reset("the purchase failed: someone may have bought them first") end end)
+NS.on("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
+  local st = B.state
+  if st and st.kind == "item" and (auctionID == nil or auctionID == st.auctionID) then bought() end
+end)
+NS.on("AUCTION_HOUSE_CLOSED", function() if B.state then B.state = nil; NS.emit("LG_BUY") end end)

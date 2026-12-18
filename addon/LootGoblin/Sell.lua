@@ -522,15 +522,46 @@ function BR.search(text, want, suffix)
   if not suffix then BR.text = text end
   if BR.box and BR.box:GetText() ~= BR.text then BR.box:SetText(BR.text) end
   BR.results, BR.listings, BR.pick, BR.waiting, BR.full = {}, {}, nil, true, false
-  BR.want, BR.suffix, BR.pages = want, suffix, 1
+  BR.want, BR.suffix, BR.pages, BR.renew = want, suffix, 1, nil
   if NS.buy.state then NS.buy.reset() end
+  BR.send(text)
+  NS.emit("LG_BROWSE")
+  return true
+end
+-- the browse query itself: the words, the qualities and the category picked. BR.sent keeps the words the game was
+-- asked (for "bands of the owl" that's "bands"), so Refresh asks the same.
+function BR.send(text)
   local filters = {}
   local AF = Enum and Enum.AuctionHouseFilter
   if AF and not BR.allQuals() then
     for _, q in ipairs(BR.QUAL) do if BR.quals[q[1]] and AF[q[3]] then table.insert(filters, AF[q[3]]) end end
   end
+  BR.sent = text
   NS.V(AH("SendBrowseQuery"), {searchString = text, sorts = priceSort(), filters = filters,
     itemClassFilters = BR.node and BR.node.filters or {}})
+end
+-- (2.12.0) can a refresh go out now? The auction house answers one query at a time and makes the next wait (its
+-- throttle): IsThrottledMessageSystemReady says when it will take another.
+function BR.ready()
+  if not NS.ahOpen then return false, "open the auction house first" end
+  if NS.scan.busy == "quick" then return false, "wait for the quick scan to finish" end
+  if NS.buy.state and NS.buy.state.step == "buying" then return false, "wait for the purchase to finish" end
+  local ready = AH("IsThrottledMessageSystemReady")
+  if ready and NS.V(ready) == false then return false, "the auction house is still answering the last search: a moment" end
+  return true
+end
+-- (2.12.0) Refresh on the results: the same search again (same words, category and qualities, as many pages as were
+-- loaded). The old results stay on screen until the new ones are in, and the picked item and its listings stay.
+function BR.again()
+  if BR.text == nil then return false, "search first" end
+  if BR.waiting or BR.renew then return false, "already searching" end
+  local ok, why = BR.ready()
+  if not ok then return false, why end
+  local rn = {pages = BR.pages or 1}
+  BR.renew, BR.waiting, BR.full, BR.more, BR.pages = rn, true, false, nil, 1
+  BR.send(BR.sent or BR.text)
+  -- an answer that never comes mustn't leave Refresh greyed out for good
+  NS.later(15, function() if BR.renew == rn then BR.renew, BR.waiting = nil, false; NS.emit("LG_BROWSE") end end)
   NS.emit("LG_BROWSE")
   return true
 end
@@ -582,15 +613,24 @@ function BR.read()
       NS.P.saw(key, r.minPrice, r.totalQuantity)
     end
   end
-  BR.results, BR.waiting = out, false
   BR.full = NS.V(AH("HasFullBrowseResults")) and true or false
+  local rn = BR.renew
+  if rn then
+    -- (2.12.0) a refresh: load as many pages as were up before, then swap the results in at once
+    if not BR.full and (BR.pages or 1) < rn.pages and BR.loadMore() then return end
+    BR.renew = nil
+    BR.keepPick(out)
+    BR.results, BR.waiting, BR.at = out, false, NS.now()
+    NS.emit("LG_BROWSE")
+    return
+  end
+  BR.results, BR.waiting, BR.at = out, false, NS.now()
   -- (2.10.0) nothing for "bands of the owl": search "bands" and keep the ones "of the owl"
   if #out == 0 and not BR.suffix then
     local rest, sfx = BR.split(BR.text or "")
     if sfx then BR.search(rest, BR.want, sfx); return end
   end
   if BR.suffix and not BR.full and (BR.pages or 1) < 10 and AH("RequestMoreBrowseResults") then
-    BR.pages = (BR.pages or 1) + 1
     BR.loadMore()
   end
   -- (2.4.0) a shift-clicked item: open its listings (that suffix first, else the plain item)
@@ -610,25 +650,68 @@ end
 function BR.loadMore()
   if BR.full or not AH("RequestMoreBrowseResults") then return false end
   BR.more = true
+  BR.pages = (BR.pages or 1) + 1
   NS.V(AH("RequestMoreBrowseResults"))
   return true
 end
+-- (2.12.0) after a refresh, the picked item stays picked: its row in the new results is the same row, with the new
+-- lowest price and count, so its listings (and any lookup on its way) stay with it
+function BR.keepPick(out)
+  local p = BR.pick
+  if not p then return end
+  for i, r in ipairs(out) do
+    if r.key == p.key then
+      p.lo, p.q, p.mine = r.lo, r.q, r.mine
+      out[i] = p
+      return
+    end
+  end
+end
 -- a result's live listings
-function BR.select(row)
-  BR.pick, BR.listings, BR.sel, BR.sels = row, {}, nil, {}
+-- keep: (2.12.0) Refresh on the picked item: the listings now stay on screen until the new ones are in, then the
+-- listings picked before are picked again where they're still up, and How many stays as typed
+function BR.select(row, keep)
+  local before = keep and BR.sels or nil
+  if not keep then BR.pick, BR.listings, BR.sel, BR.sels = row, {}, nil, {} end
   if NS.buy.state then NS.buy.reset() end
   if not row then NS.emit("LG_BROWSE"); return end
   BR.loading = true
   local ok = NS.scan.search(row.itemKey, function(out)
     if BR.pick ~= row then return end
     BR.loading, BR.listings, BR.commodity = false, out.rows, out.commodity and true or false
-    BR.sel, BR.sels = nil, {}
-    for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; BR.sels = {l}; break end end
-    if BR.qtyBox and BR.commodity then BR.qtyBox:SetText(tostring(BR.sel and BR.sel.q or 1)) end
+    BR.listAt, BR.cur = NS.now(), nil
+    BR.sel, BR.sels = nil, before and BR.keepPicks(before, out.rows) or {}
+    if #BR.sels > 0 then BR.sel = BR.sels[1]
+    else for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; BR.sels = {l}; break end end end
+    local typed = before and BR.qtyBox and tonumber(BR.qtyBox:GetText() or "")
+    if BR.qtyBox and BR.commodity and not typed then BR.qtyBox:SetText(tostring(BR.sel and BR.sel.q or 1)) end
     NS.emit("LG_BROWSE")
   end)
   if not ok then BR.loading = false end
   NS.emit("LG_BROWSE")
+end
+-- (2.12.0) Refresh on the picked item's listings
+function BR.recheck()
+  local row = BR.pick
+  if not row then return false, "pick an item first" end
+  if BR.loading then return false, "already looking it up" end
+  local ok, why = BR.ready()
+  if not ok then return false, why end
+  BR.select(row, true)
+  return true
+end
+-- the listings picked before a refresh, found again in the new ones: an auction by its id; stackable goods (no ids)
+-- by price and count. Cheapest first, like a pick by hand.
+function BR.keepPicks(before, rows)
+  local out, used = {}, {}
+  for _, x in ipairs(before) do
+    for i, l in ipairs(rows) do
+      local same = (x.auctionID and l.auctionID == x.auctionID) or (not x.auctionID and l.u == x.u and l.q == x.q)
+      if not used[i] and not l.mine and same then used[i] = true; table.insert(out, l); break end
+    end
+  end
+  table.sort(out, function(a, b) return a.u < b.u end)
+  return out
 end
 -- (2.6.0) picking listings: a click picks one; Shift-click picks every listing from the cheapest to that one;
 -- Ctrl-click adds or removes one. Your own listings can't be picked.
@@ -698,12 +781,30 @@ end
 function BR.clear()
   BR.text, BR.results, BR.listings, BR.shown = nil, {}, {}, {}
   BR.pick, BR.sel, BR.sels, BR.cur = nil, nil, {}, nil
-  BR.waiting, BR.more, BR.full, BR.want, BR.suffix, BR.pages = false, nil, false, nil, nil, 1
+  BR.waiting, BR.more, BR.full, BR.want, BR.suffix, BR.pages, BR.renew = false, nil, false, nil, nil, 1, nil
   if NS.buy.state then NS.buy.reset() end
   BR.refresh()
 end
 NS.on("LG_BOUGHT", function() if BR.pick then BR.select(BR.pick) end end)
-NS.on("AUCTION_HOUSE_CLOSED", function() BR.results, BR.listings, BR.pick, BR.sel, BR.waiting, BR.cur = {}, {}, nil, nil, false, nil end)
+NS.on("AUCTION_HOUSE_CLOSED", function()
+  BR.results, BR.listings, BR.pick, BR.sel, BR.waiting, BR.cur = {}, {}, nil, nil, false, nil
+  BR.renew, BR.loading = nil, false
+end)
+-- (2.12.0) the Refresh buttons follow the auction house's throttle: grey while it's busy, back when it's ready
+for _, e in ipairs({"LG_THROTTLE_READY", "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED",
+  "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED", "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED"}) do
+  NS.on(e, function() if UI.current == "browse" and BR.list then BR.refresh() end end)
+end
+-- (2.12.0) a button's tooltip says how old what it refreshes is, worked out when the mouse rests on it
+function BR.ageTip(b, text, when, what)
+  local enter = b:GetScript("OnEnter")
+  b:SetScript("OnEnter", function(self)
+    local t = when()
+    self.tip = text .. (t and ("\n" .. what .. " read " .. NS.ago(t) .. ".") or "")
+    if enter then enter(self) end
+  end)
+  return b
+end
 
 UI.addPage("browse", "Browse", function(pf, K)
   local C = K.C
@@ -713,7 +814,7 @@ UI.addPage("browse", "Browse", function(pf, K)
   local top = K.card(pf, W, TOP - 8)
   top:SetPoint("TOPLEFT")
   local holder = CreateFrame("Frame", nil, top)
-  holder:SetSize(W - 260, 26); holder:SetPoint("TOPLEFT", 10, -9)
+  holder:SetSize(W - 352, 26); holder:SetPoint("TOPLEFT", 10, -9)
   K.dress(holder, C.deep, 1, C.edge, 8)
   local e = CreateFrame("EditBox", nil, holder)
   e:SetPoint("TOPLEFT", 10, -2); e:SetPoint("BOTTOMRIGHT", -28, 2)
@@ -734,6 +835,13 @@ UI.addPage("browse", "Browse", function(pf, K)
   more.tip = "The auction house sends results a page at a time: the next page."
   more:SetScript("OnClick", function() BR.loadMore() end)
   BR.moreBtn = more
+  -- (2.12.0) Refresh: the same search again, live
+  local again = K.button(top, "Refresh", 84, 28)
+  again:SetPoint("LEFT", more, "RIGHT", 8, 0)
+  BR.ageTip(again, "Search again with the same words, category and qualities, for the prices and counts up now. The item you picked stays picked.",
+    function() return BR.at end, "These results were")
+  again:SetScript("OnClick", function() local ok, why = BR.again(); if not ok then NS.say(why) end end)
+  BR.againBtn = again
   local ql = K.label(top, "Quality"); ql:SetPoint("TOPLEFT", 14, -46)
   BR.qualBtns = {}
   local QC = {[0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee"}
@@ -782,7 +890,13 @@ UI.addPage("browse", "Browse", function(pf, K)
   local LW = 300
   local P = K.card(pf, LW, H - TOP)
   P:SetPoint("TOPLEFT", CW + 10 + RW + 10, -TOP)
-  BR.name = K.text(P, 13, C.text, K.BOLD); BR.name:SetPoint("TOPLEFT", 12, -12); BR.name:SetWidth(LW - 24)
+  BR.name = K.text(P, 13, C.text, K.BOLD); BR.name:SetPoint("TOPLEFT", 12, -12); BR.name:SetWidth(LW - 24 - 78)
+  -- (2.12.0) Refresh: the picked item's listings again, live
+  BR.recheckBtn = K.button(P, "Refresh", 70, 22)
+  BR.recheckBtn:SetPoint("TOPRIGHT", -10, -8)
+  BR.ageTip(BR.recheckBtn, "Look up this item's listings again, for the prices and counts up now. What you picked stays picked where it's still up.",
+    function() return BR.listAt end, "These listings were")
+  BR.recheckBtn:SetScript("OnClick", function() local ok, why = BR.recheck(); if not ok then NS.say(why) end end)
   BR.sub = K.text(P, 11, C.mute); BR.sub:SetPoint("TOPLEFT", 12, -30); BR.sub:SetWidth(LW - 24)
   BR.lst = K.list(P, LW - 16, H - TOP - 170, {
     {"Each", 100, function(l) return NS.money(l.u) end, right = true},
@@ -828,6 +942,16 @@ function BR.refresh()
   BR.go:SetUsable(NS.ahOpen, "open the auction house first")
   BR.moreBtn:SetUsable(NS.ahOpen and #BR.results > 0 and not BR.full, BR.full and "that's every result" or "search first")
   local row = BR.pick
+  -- (2.12.0) the Refresh buttons: grey, with the reason, while a refresh can't go out
+  local rok, rwhy = BR.ready()
+  local aok, awhy = rok, rwhy
+  if aok and BR.text == nil then aok, awhy = false, "search first"
+  elseif aok and (BR.waiting or BR.renew) then aok, awhy = false, "searching now" end
+  BR.againBtn:SetUsable(aok, awhy)
+  local iok, iwhy = rok, rwhy
+  if iok and not row then iok, iwhy = false, "pick an item first"
+  elseif iok and BR.loading then iok, iwhy = false, "looking up its listings now" end
+  BR.recheckBtn:SetUsable(iok, iwhy)
   BR.lst.selected = nil
   BR.lst:SetData(BR.listings, row and (BR.loading and "Looking up its listings..." or "None listed now.") or "")
   local sq = BR.commodity and row ~= nil

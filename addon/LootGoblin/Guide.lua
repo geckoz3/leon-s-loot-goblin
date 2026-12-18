@@ -31,6 +31,7 @@ NS.GUIDE = {
     {"Shift-click", "Shift-click an item (bags, chat, loot) while Browse is open: it searches for it and opens its listings. Works on Database and Charts too."},
     {"Results", "Each item's lowest price, how many are up, and that price as a share of its Goblin value."},
     {"Listings", "Pick an item for its listings now, cheapest first; yours are marked."},
+    {"Refresh", "Refresh beside More results runs the same search again for the prices and counts up now; the item you picked stays picked. Refresh over the listings looks up the picked item's listings again and keeps what you picked where it's still up. Both grey out while the auction house is still answering the last search, and their tooltips say how old what's on screen is."},
     {"Buy", "Stackable goods: type how many, Buy shows the exact total, Confirm buys. Gear: pick an auction, Buy, Confirm."},
     {"Several at once", "Shift-click a listing to pick every one from the cheapest up to it; Ctrl-click adds or removes one. Stackable goods buy all of them in one go; gear takes one Confirm click per auction (the game buys one per click)."},
   }},

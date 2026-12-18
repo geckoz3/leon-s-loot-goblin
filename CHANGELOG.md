@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.12.0 (2026-12-18)
+- **Refresh on Browse.** Two new buttons bring prices and counts up to date without a scan:
+  - **Refresh beside More results** runs the same search again: the same words, category and qualities, and as many
+    pages as you had loaded. The old results stay on screen until the new ones are in, and the item you picked stays
+    picked, with its new lowest price and count. Its listings stay as they were.
+  - **Refresh over the listings** (top right of the picked item's panel) looks that item's listings up again. The
+    listings you picked stay picked where they're still up: an auction by itself, stackable goods by price and count.
+    How many stays as you typed it. A Buy waiting for Confirm starts over, so you see the new total before you spend.
+    This is the button for "price is up": refresh, then Buy again.
+  - Both grey out, with the reason in their tooltip, while the auction house is still answering the last search (the
+    game makes the next one wait), during a quick scan and while a purchase goes through. They come back on their own.
+  - Rest the mouse on either for how old the results or listings on screen are ("These listings were read 4 min ago").
+  - My auctions already had its Refresh; Deals lists a full scan's finds, and Buy there already checks the price live,
+    so neither got a new one.
+  - `/goblin selftest` checks that the game says when the auction house is ready for the next search.
+
 ## 2.11.1 (2026-12-18)
 - **Deals > Vendor flips no longer lists items whose vendor price is wrong.** Glowing Scorpid Blood showed as four
   flips worth about 12g each: the game and the built-in data say a vendor pays 20s 80c for it, but four sellers had

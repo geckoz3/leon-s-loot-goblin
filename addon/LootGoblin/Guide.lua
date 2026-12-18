@@ -67,7 +67,8 @@ NS.GUIDE = {
     {"At the auction house", "Take over (Loot Goblin is the auction house), Beside it (the game's window with Loot Goblin on its right), or Off."},
     {"Undercut, Floor, Deal line, Duration", "How far under to post, the least you'll take, what counts as a deal, and how long auctions last."},
     {"Tooltip lines", "Turn each line on or off."},
-    {"Theme", "The same themes as Leon's Academy. Shows after Reload UI."},
+    {"Theme", "The dropdown lists every theme, Classes and Places, with its picture; a big preview on mouse-over. Applies after Reload UI."},
+    {"Picture and Game art", "The theme's game art behind the window, and how strongly it shows through the slate and cards: Off, Soft, Medium, Strong. Both change at once."},
     {"Edges", "Rounded or Square corners for the whole window: cards, buttons, lists and boxes. Shows after Reload UI."},
   }},
 }

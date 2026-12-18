@@ -96,7 +96,9 @@ add("look", "Theme and edges", function()
   need(NS.kit, "the window isn't built")
   local want = NS.cfg().edges == "square"
   if (NS.skin.square and true or false) ~= want then return "warn", "Edges changed: Reload UI to apply" end
-  return "pass", NS.kit.theme[2] .. ", " .. (want and "square" or "rounded") .. " edges" .. (NS.skin.flat and " (shapes not loaded yet: restart the game)" or "")
+  local SK = NS.skin
+  local art = SK.level() == 0 and "game art off" or SK.pic and ("picture: " .. SK.pic.name) or "no picture for this theme in this client"
+  return "pass", NS.kit.theme[2] .. ", " .. (want and "square" or "rounded") .. " edges, " .. art .. (SK.flat and " (shapes not loaded yet: restart the game)" or "")
 end)
 add("database", "Built-in item data and disenchanting", function()
   need(NS.db, "no database in this build")

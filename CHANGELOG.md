@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0 (2026-12-18)
+- **Right-click to sell.** At the auction house, right-click an item in your bags: Loot Goblin opens Sell with that
+  item picked and its price checked now, ready for Post. Items that can't be sold (bound ones, a Hearthstone) do what
+  they always do.
+
 ## 2.4.0 (2026-12-18)
 - **Shift-click an item into a search.** Shift-click an item in your bags, a chat link or a loot window:
   - With Browse open, it searches for it and opens its listings.

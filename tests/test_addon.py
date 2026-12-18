@@ -300,6 +300,19 @@ L.execute("ChatEdit_InsertLink(link(4306))")
 check("Shift-click on a page without a search does nothing", lua(L, "return NS.ui.current", ns) == "settings")
 lua(L, "NS.charts.key = nil; NS.charts.box:SetText(''); NS.db.sel = nil; NS.db.box:SetText(''); NS.db.dirty = true; NS.browse.pick = nil", ns)
 
+# ---------------------------------------------------------------- (2.5.0) right-click a bag item to sell it
+lua(L, "NS.ui.open('browse')", ns)
+L.execute("C_Container.UseContainerItem(0, 2)")
+check("Right-click Runecloth in the bags: Sell opens with it picked and its price being checked", lua(L, "return NS.ui.current == 'sell' and NS.sell.sel and NS.sell.sel.key == 14047", ns), lua(L, "return NS.ui.current, NS.sell.sel and NS.sell.sel.key", ns))
+L.execute("C_Container.UseContainerItem(1, 1)")
+check("Right-click a suffix item: that variant", lua(L, "return NS.sell.sel and NS.sell.sel.key", ns) == "15000:1019")
+L.execute("C_Container.UseContainerItem(0, 4)")
+check("Right-click the Hearthstone (bound) leaves Sell as it was", lua(L, "return NS.sell.sel and NS.sell.sel.key", ns) == "15000:1019" and L.eval("__used[2]") == 4)
+lua(L, "NS.ui.frame:Hide(); NS.ui.quiet = nil", ns)
+lua(L, "NS.ui.open('overview'); NS.ui.frame:Hide()", ns)
+L.execute("C_Container.UseContainerItem(0, 2)")
+check("With Loot Goblin closed a right-click does nothing of ours", lua(L, "return NS.ui.current", ns) == "overview")
+
 # ---------------------------------------------------------------- (1.4.0) buying from Deals
 lua(L, "NS.ui.dealKind = 'all'; NS.ui.open('deals')", ns)
 lua(L, "for _, d in ipairs(NS.realm().deals) do if d.id == 14047 then NS.ui.dealList.rows[1].scripts.OnClick({row = d}) end end", ns)
@@ -381,6 +394,8 @@ fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].che
 check("self-check passes at the auction house", run[0] == 0 and fails == "", fails)
 ch = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'charts' then return c.status, c.detail end end", ns)
 lk = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'link' then return c.status, c.detail end end", ns)
+rc = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'rightclick' then return c.status, c.detail end end", ns)
+check("self-check: right-click says what it listens through", rc[0] == "pass" and "UseContainerItem" in rc[1], rc)
 check("self-check: shift-click says what it listens through", lk[0] == "pass" and "ChatEdit_InsertLink" in lk[1], lk)
 check("self-check: charts says how they're drawn and how far history goes", ch[0] == "pass" and "drawn with lines" in ch[1] and "market index" in ch[1], ch)
 L.execute("__fire('AUCTION_HOUSE_CLOSED')")

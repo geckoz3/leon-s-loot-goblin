@@ -1,0 +1,6 @@
+*.bat text eol=crlf
+*.lua text eol=lf
+*.json text eol=lf
+*.ttf binary
+*.vbs text eol=crlf
+*.tga binary

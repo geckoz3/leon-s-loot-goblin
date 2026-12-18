@@ -1,0 +1,415 @@
+-- Leon's Loot Goblin: the window (/goblin). Header with the scan buttons, a status line, the sidebar and the pages:
+-- Overview, Deals, Sell, My auctions, Ledger, Guide, Settings. Sell and My auctions are built in Sell.lua.
+-- It opens beside the auction house when that opens (Settings > Open with the auction house), and on its own with
+-- /goblin anywhere (prices, ledger and settings work away from the auction house; scanning and posting don't).
+-- Built once at login, inside pcall: a failure is kept in NS.uiError and said in chat, and the rest keeps working.
+local _, NS = ...
+NS = NS or {}
+local UI = {pages = {}, order = {}, W = 900, H = 580, SIDE = 168, HEAD = 56}
+NS.ui = UI
+
+-- pages register here: key, sidebar name, build(frame, kit), refresh(); Sell.lua adds its two the same way
+function UI.addPage(key, name, build, refresh, after)
+  UI.pages[key] = {key = key, name = name, build = build, refresh = refresh}
+  local at = #UI.order + 1
+  if after then for i, k in ipairs(UI.order) do if k == after then at = i + 1 end end end
+  table.insert(UI.order, at, key)
+end
+
+-- ---------------------------------------------------------------- window
+function UI.place()
+  local f = UI.frame
+  if not f then return end
+  f:ClearAllPoints()
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if UI.docked and ah then
+    f:SetPoint("TOPLEFT", ah, "TOPRIGHT", 6, 0)
+  else
+    local p = NS.cfg().pos
+    if type(p) == "table" and p[1] then f:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0) else f:SetPoint("CENTER") end
+  end
+end
+function UI.build()
+  if UI.frame then return UI.frame end
+  local K = NS.makeKit()
+  local C = K.C
+  local f = CreateFrame("Frame", "LootGoblinFrame", UIParent)
+  UI.frame = f
+  f:SetSize(UI.W, UI.H)
+  f:SetFrameStrata("HIGH")
+  f:SetClampedToScreen(true)
+  f:SetMovable(true)
+  f:EnableMouse(true)
+  f:Hide()
+  K.dress(f, C.bg, 0.97, C.edge, 12)
+  if UISpecialFrames then table.insert(UISpecialFrames, "LootGoblinFrame") end -- Escape closes it
+
+  -- header: the name in the brand font, version, scan buttons, close
+  local head = CreateFrame("Frame", nil, f)
+  head:SetPoint("TOPLEFT", 8, -8); head:SetPoint("TOPRIGHT", -8, -8); head:SetHeight(UI.HEAD - 8)
+  K.dress(head, C.card, 1, C.edge, 12)
+  head:EnableMouse(true)
+  head:RegisterForDrag("LeftButton")
+  head:SetScript("OnDragStart", function() if not UI.docked then f:StartMoving() end end)
+  head:SetScript("OnDragStop", function()
+    f:StopMovingOrSizing()
+    local p, _, rp, x, y = f:GetPoint(1)
+    NS.cfg().pos = {p, rp, x, y}
+  end)
+  local title = K.text(head, 28, C.line, K.BRAND)
+  title:SetPoint("LEFT", 16, 0)
+  title:SetText(NS.NAME)
+  UI.title = title
+  local ver = K.text(head, 11, C.mute)
+  ver:SetPoint("LEFT", title, "RIGHT", 10, -4)
+  ver:SetText("v" .. NS.VERSION)
+  local close = K.button(head, "x", 26, 26)
+  close:SetPoint("RIGHT", -12, 0)
+  close:SetScript("OnClick", function() f:Hide() end)
+  local full = K.button(head, "Full scan", 104, 28, true)
+  full:SetPoint("RIGHT", close, "LEFT", -10, 0)
+  full.tip = "Every auction at once. The game allows it once every 15 minutes. Sets market prices and finds deals."
+  full:SetScript("OnClick", function() local ok, why = NS.scan.full(); if not ok then NS.say(why) end; UI.status() end)
+  local quick = K.button(head, "Quick scan", 104, 28)
+  quick:SetPoint("RIGHT", full, "LEFT", -8, 0)
+  quick.tip = "The lowest price of everything listed, page by page. Any time, but no market price or deals."
+  quick:SetScript("OnClick", function() local ok, why = NS.scan.quick(); if not ok then NS.say(why) end; UI.status() end)
+  UI.fullBtn, UI.quickBtn = full, quick
+
+  -- status line under the header: what the scanner is doing, with a bar while it runs
+  local st = K.text(f, 11, C.mute)
+  st:SetPoint("TOPLEFT", 20, -UI.HEAD - 8)
+  st:SetWidth(UI.W - 260)
+  UI.statusText = st
+  local bar = K.bar(f, 200, 6)
+  bar:SetPoint("TOPRIGHT", -22, -UI.HEAD - 12)
+  UI.bar = bar
+
+  -- sidebar
+  local side = K.card(f, UI.SIDE, UI.H - UI.HEAD - 44)
+  side:SetPoint("TOPLEFT", 8, -UI.HEAD - 28)
+  UI.side = side
+  local body = CreateFrame("Frame", nil, f)
+  body:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, 0)
+  body:SetPoint("BOTTOMRIGHT", -10, 10)
+  UI.body = body
+  UI.BW, UI.BH = UI.W - UI.SIDE - 28, UI.H - UI.HEAD - 38
+  UI.nav = {}
+  for i, key in ipairs(UI.order) do
+    local p = UI.pages[key]
+    local b = CreateFrame("Button", nil, side)
+    b:SetSize(UI.SIDE - 16, 30)
+    b:SetPoint("TOPLEFT", 8, -10 - (i - 1) * 34)
+    b.on = NS.skin.shape(b, "BACKGROUND", C.line, 0.16, 8)
+    b.on:Hide()
+    b.mark = K.tex(b, "ARTWORK", C.line)
+    b.mark:SetSize(3, 16); b.mark:SetPoint("LEFT", 2, 0); b.mark:Hide()
+    NS.skin.shape(b, "HIGHLIGHT", {1, 1, 1}, 0.05, 8)
+    b.t = K.text(b, 13, C.text, K.BOLD)
+    b.t:SetPoint("LEFT", 14, 0)
+    b.t:SetText(p.name)
+    b:SetScript("OnClick", function() UI.show(key) end)
+    UI.nav[key] = b
+    local pf = CreateFrame("Frame", nil, body)
+    pf:SetAllPoints()
+    pf:Hide()
+    p.frame = pf
+    local ok, err = pcall(p.build, pf, K)
+    if not ok then
+      p.failed = tostring(err)
+      local t = K.text(pf, 12, C.red); t:SetPoint("TOPLEFT", 10, -10); t:SetText("This page couldn't be built: " .. p.failed)
+    end
+  end
+  local hint = K.text(side, 10, C.mute)
+  hint:SetPoint("BOTTOMLEFT", 12, 12); hint:SetWidth(UI.SIDE - 24); hint:SetWordWrap(true)
+  hint:SetText("/goblin help for commands. Drag the header to move.")
+  f:SetScript("OnShow", function() UI.refresh() end)
+  UI.place()
+  UI.show(UI.current or "overview")
+  return f
+end
+function UI.show(key)
+  if not UI.pages[key] then key = "overview" end
+  UI.current = key
+  if not UI.frame then return end
+  for k, p in pairs(UI.pages) do
+    if p.frame then p.frame:SetShown(k == key) end
+    local b = UI.nav and UI.nav[k]
+    if b then b.on:SetShown(k == key); b.mark:SetShown(k == key) end
+  end
+  UI.refresh()
+end
+function UI.refresh()
+  if not (UI.frame and UI.frame:IsShown()) then return end
+  UI.status()
+  local p = UI.pages[UI.current]
+  if p and p.refresh and not p.failed then
+    local ok, err = pcall(p.refresh)
+    if not ok then NS.lastError = tostring(err); if NS.selfCheck and NS.selfCheck.record then NS.selfCheck.record("page " .. UI.current, err) end end
+  end
+end
+function UI.status()
+  if not UI.statusText then return end
+  local s, frac = NS.scan.status()
+  UI.statusText:SetText(s)
+  UI.bar:SetShown(frac ~= nil)
+  if frac then UI.bar:Set(frac) end
+  local okF, whyF = NS.scan.canFull()
+  local okQ, whyQ = NS.scan.canQuick()
+  UI.fullBtn:SetUsable(okF, whyF)
+  UI.quickBtn:SetUsable(okQ, whyQ)
+end
+function UI.open(key)
+  UI.build()
+  UI.frame:Show()
+  UI.show(key or UI.current)
+end
+function UI.toggle()
+  UI.build()
+  if UI.frame:IsShown() then UI.frame:Hide() else UI.open() end
+end
+-- the countdown on the Full scan button ticks while the window is open
+function UI.tick()
+  if UI.frame and UI.frame:IsShown() then UI.status() end
+  NS.later(1, UI.tick)
+end
+
+NS.on("LG_LOGIN", function()
+  local ok, err = pcall(UI.build)
+  if not ok then NS.uiError = tostring(err); NS.say("the window couldn't be built: " .. NS.uiError) end
+  NS.later(1, UI.tick)
+end)
+NS.on("AUCTION_HOUSE_SHOW", function()
+  if not NS.cfg().withAH or not UI.frame then return end
+  UI.docked = true
+  UI.place()
+  UI.frame:Show()
+  UI.refresh()
+end)
+NS.on("AUCTION_HOUSE_CLOSED", function()
+  if UI.docked and UI.frame then UI.frame:Hide() end
+  UI.docked = false
+  UI.place()
+end)
+for _, e in ipairs({"LG_SCAN_PROGRESS", "LG_SCAN_DONE", "LG_LEDGER", "LG_SEARCH", "LG_PRICES"}) do NS.on(e, function() UI.refresh() end) end
+NS.on("LG_SCAN_DONE", function(kind, n)
+  if kind == "full" then NS.say(string.format("full scan done: %d items priced, %d deals.", n or 0, #NS.realm().deals))
+  elseif kind == "quick" then NS.say(string.format("quick scan done: %d items.", n or 0))
+  elseif kind == "stopped" then NS.say("scan stopped: the auction house closed.") end
+end)
+-- item names arrive a moment after first asked for: redraw then, once a second at most
+NS.on("GET_ITEM_INFO_RECEIVED", function()
+  if UI.redrawSoon then return end
+  UI.redrawSoon = true
+  NS.later(1, function() UI.redrawSoon = nil; UI.refresh() end)
+end)
+
+-- ---------------------------------------------------------------- shared bits for pages
+local function nameOf(id) local n, _, q = NS.item(id); return NS.qhex(q) .. n .. "|r" end
+UI.nameOf = nameOf
+-- a card with a heading on a page: returns the card and the y below the heading
+function UI.section(pf, K, x, y, w, h, heading, note)
+  local c = K.card(pf, w, h)
+  c:SetPoint("TOPLEFT", x, y)
+  local t = K.text(c, 14, K.C.line, K.BOLD)
+  t:SetPoint("TOPLEFT", 14, -12)
+  t:SetText(heading)
+  if note then
+    local n = K.text(c, 11, K.C.mute)
+    n:SetPoint("TOPLEFT", 14, -32); n:SetWidth(w - 28); n:SetWordWrap(true)
+    n:SetText(note)
+  end
+  return c
+end
+local function pct(n) if not n then return "-" end return (n > 0 and NS.C.green .. "+" or NS.C.red) .. n .. "%|r" end
+UI.pct = pct
+
+-- ---------------------------------------------------------------- Overview
+UI.addPage("overview", "Overview", function(pf, K)
+  local C = K.C
+  local W = UI.BW
+  local ah = UI.section(pf, K, 0, 0, W, 132, "This auction house")
+  UI.ov = {}
+  local lines = {"realm", "items", "full", "quick", "deals"}
+  local names = {realm = "Auction house", items = "Items with a Goblin value", full = "Last full scan", quick = "Last scan of any kind", deals = "Deals from the last full scan"}
+  for i, k in ipairs(lines) do
+    local l = K.text(ah, 12, C.mute); l:SetPoint("TOPLEFT", 14, -36 - (i - 1) * 18); l:SetText(names[k])
+    local v = K.text(ah, 12, C.text); v:SetPoint("TOPLEFT", 230, -36 - (i - 1) * 18); v:SetWidth(W - 250)
+    UI.ov[k] = v
+  end
+  local half = math.floor((W - 10) / 2)
+  local mv = UI.section(pf, K, 0, -142, half, UI.BH - 142, "Movers", "The last 3 days against the 11 before.")
+  UI.movers = K.list(mv, half - 20, UI.BH - 142 - 62, {
+    {"", 26, function(r) return r[1] end, icon = true},
+    {"Item", half - 186, function(r) return nameOf(r[1]) end},
+    {"Value", 80, function(r) return NS.money(r[3]) end, right = true},
+    {"Trend", 54, function(r) return pct(r[2]) end, right = true},
+  })
+  UI.movers:SetPoint("TOPLEFT", 10, -52)
+  local lg = UI.section(pf, K, half + 10, -142, W - half - 10, UI.BH - 142, "Last 7 days", "From the Ledger: auction house mail and your posts.")
+  UI.ovl = {}
+  local L = {{"income", "Sales, after the cut"}, {"spent", "Bought"}, {"net", "Sales less buys"}, {"cut", "Auction house cut"},
+    {"deposits", "Deposits paid"}, {"sold", "Items sold"}, {"expired", "Came back unsold"}}
+  for i, x in ipairs(L) do
+    local l = K.text(lg, 12, C.mute); l:SetPoint("TOPLEFT", 14, -58 - (i - 1) * 20); l:SetText(x[2])
+    local v = K.text(lg, 12, C.text); v:SetPoint("TOPRIGHT", -16, -58 - (i - 1) * 20); v:SetJustifyH("RIGHT")
+    UI.ovl[x[1]] = v
+  end
+end, function()
+  local r = NS.realm()
+  UI.ov.realm:SetText(NS.realmKey())
+  UI.ov.items:SetText(tostring(NS.P.count()))
+  UI.ov.full:SetText(NS.ago(r.lastFull))
+  UI.ov.quick:SetText(NS.ago(r.lastScan))
+  UI.ov.deals:SetText(tostring(#r.deals) .. (r.dealsAt and (" (" .. NS.ago(r.dealsAt) .. ")") or ""))
+  UI.movers:SetData(NS.P.movers(8), "No trends yet: they need a few days of scans.")
+  local s = NS.ledger.sum(7)
+  for _, k in ipairs({"income", "spent", "net", "cut", "deposits"}) do UI.ovl[k]:SetText(NS.money(s[k])) end
+  UI.ovl.sold:SetText(tostring(s.sold)); UI.ovl.expired:SetText(tostring(s.expired))
+end)
+
+-- ---------------------------------------------------------------- Deals
+UI.dealKind = "all"
+UI.addPage("deals", "Deals", function(pf, K)
+  local W = UI.BW
+  local top = UI.section(pf, K, 0, 0, W, 84, "Deals", "Listings from your last full scan at or under your deal line, or that a vendor pays more for. Find searches for it in the auction house's Buy tab.")
+  UI.dealSeg = K.seg(top, {{"all", "All"}, {"value", "Under value"}, {"vendor", "Vendor flips"}},
+    function() return UI.dealKind end, function(v) UI.dealKind = v; UI.refresh() end, 100)
+  UI.dealSeg:SetPoint("TOPRIGHT", -14, -10)
+  UI.dealList = K.list(pf, W, UI.BH - 94, {
+    {"", 26, function(r) return r.id end, icon = true},
+    {"Item", W - 548, function(r) return nameOf(r.id) end},
+    {"Qty", 40, function(r) return tostring(r.q) end, right = true},
+    {"Each", 92, function(r) return NS.money(r.u) end, right = true},
+    {"Worth", 92, function(r) return r.kind == "vendor" and NS.money(r.vendor) or NS.money(r.v) end, right = true},
+    {"", 52, function(r) return r.kind == "vendor" and (NS.C.gold .. "vendor|r") or (r.v and (math.floor(r.u / r.v * 100 + 0.5) .. "%")) or "" end, right = true},
+    {"Profit", 100, function(r) return NS.C.green .. NS.money(r.profit, true) .. "|r" end, right = true},
+    {"", 84, nil, button = "Find", click = function(r) local ok, why = NS.findInAH((NS.item(r.id))); if not ok then NS.say(why) end end,
+      usable = function() return NS.ahOpen, "open the auction house first" end},
+  })
+  UI.dealList:SetPoint("TOPLEFT", 0, -94)
+end, function()
+  local out = {}
+  for _, d in ipairs(NS.realm().deals) do if UI.dealKind == "all" or d.kind == UI.dealKind then table.insert(out, d) end end
+  UI.dealSeg:Sync()
+  UI.dealList:SetData(out, "No deals yet. Run a full scan at the auction house; deals are listings at or under " .. NS.cfg().dealPct .. "% of their Goblin value.")
+end)
+
+-- ---------------------------------------------------------------- Ledger
+UI.ledgerKind = "all"
+UI.addPage("ledger", "Ledger", function(pf, K)
+  local W = UI.BW
+  local top = UI.section(pf, K, 0, 0, W, 84, "Ledger", "Sales and buys from the auction house's mail (open your mailbox to bring them in), what came back, and what you posted here.")
+  UI.ledSeg = K.seg(top, {{"all", "All"}, {"sold", "Sold"}, {"bought", "Bought"}, {"posted", "Posted"}, {"expired", "Expired"}},
+    function() return UI.ledgerKind end, function(v) UI.ledgerKind = v; UI.refresh() end, 72)
+  UI.ledSeg:SetPoint("TOPRIGHT", -14, -10)
+  UI.ledList = K.list(pf, W, UI.BH - 94, {
+    {"", 26, function(r) return r.id or 0 end, icon = true},
+    {"When", 92, function(r) return NS.ago(r.t) end},
+    {"What", 80, function(r) return NS.ledger.KINDS[r.kind] or r.kind end},
+    {"Item", W - 498, function(r) return r.id and nameOf(r.id) or (r.name or "?") end},
+    {"Qty", 40, function(r) return tostring(r.q) end, right = true},
+    {"Amount", 110, function(r) return r.total > 0 and NS.money(r.total) or "" end, right = true},
+    {"Fee", 90, function(r) return r.fee > 0 and NS.money(r.fee) or "" end, right = true},
+  })
+  UI.ledList:SetPoint("TOPLEFT", 0, -94)
+end, function()
+  local out, list = {}, NS.realm().ledger
+  for i = #list, 1, -1 do local r = list[i]; if UI.ledgerKind == "all" or r.kind == UI.ledgerKind then table.insert(out, r) end end
+  UI.ledSeg:Sync()
+  UI.ledList:SetData(out, "Nothing yet. Sales and buys arrive with the auction house's mail: open your mailbox.")
+end)
+
+-- ---------------------------------------------------------------- Guide
+UI.addPage("guide", "Guide", function(pf, K)
+  local C = K.C
+  local W = UI.BW
+  local c = UI.section(pf, K, 0, 0, W, UI.BH, "Feature guide", "Every feature, a line or two each. Scroll with the mouse wheel.")
+  local rows = {}
+  for _, area in ipairs(NS.GUIDE or {}) do
+    table.insert(rows, {head = area[1], note = area[2]})
+    for _, it in ipairs(area[3]) do table.insert(rows, {name = it[1], what = it[2]}) end
+  end
+  UI.guideRows = rows
+  local n = math.floor((UI.BH - 60) / 20)
+  local lines = {}
+  for i = 1, n do
+    local a = K.text(c, 12, C.text, K.BOLD); a:SetPoint("TOPLEFT", 14, -52 - (i - 1) * 20); a:SetWidth(170)
+    local b = K.text(c, 12, C.mute); b:SetPoint("TOPLEFT", 190, -52 - (i - 1) * 20); b:SetWidth(W - 210)
+    lines[i] = {a, b}
+  end
+  UI.guideOff = 0
+  local function draw()
+    for i, l in ipairs(lines) do
+      local r = rows[UI.guideOff + i]
+      if r and r.head then
+        l[1]:SetText(""); l[1]:SetTextColor(C.line[1], C.line[2], C.line[3])
+        l[1]:SetText(string.upper(r.head)); l[2]:SetText(r.note or "")
+      elseif r then
+        l[1]:SetTextColor(C.text[1], C.text[2], C.text[3]); l[1]:SetText(r.name); l[2]:SetText(r.what)
+      else l[1]:SetText(""); l[2]:SetText("") end
+    end
+  end
+  UI.guideDraw = draw
+  c:EnableMouseWheel(true)
+  c:SetScript("OnMouseWheel", function(_, d) UI.guideOff = math.max(0, math.min(math.max(0, #rows - n), UI.guideOff - d * 3)); draw() end)
+  draw()
+end, function() if UI.guideDraw then UI.guideDraw() end end)
+
+-- ---------------------------------------------------------------- Settings
+UI.addPage("settings", "Settings", function(pf, K)
+  local C = K.C
+  local W = UI.BW
+  local cfg = NS.cfg
+  local half = math.floor((W - 10) / 2)
+  local sell = UI.section(pf, K, 0, 0, half, 300, "Selling and deals")
+  local y = -44
+  local function row(card, title, seg, note)
+    local l = K.label(card, title); l:SetPoint("TOPLEFT", 14, y)
+    seg:SetParent(card); seg:SetPoint("TOPLEFT", 14, y - 16)
+    if note then local n = K.text(card, 10, C.mute); n:SetPoint("TOPLEFT", 14, y - 42); n:SetWidth(half - 28); n:SetText(note) end
+    y = y - (note and 62 or 48)
+  end
+  local function seg(opts, key, w) return K.seg(pf, opts, function() return cfg()[key] end, function(v) cfg()[key] = v; UI.refresh() end, w) end
+  row(sell, "Undercut", seg({{"silver", "1 silver"}, {"pct1", "1%"}, {"pct5", "5%"}, {"match", "Match"}}, "undercut", 76), "How far under the lowest other seller a post goes.")
+  row(sell, "Floor", seg({{60, "60%"}, {70, "70%"}, {80, "80%"}, {90, "90%"}}, "floorPct", 60), "Never under this share of Goblin value: under it, posts wait at full value.")
+  row(sell, "Deal line", seg({{50, "50%"}, {60, "60%"}, {70, "70%"}, {80, "80%"}}, "dealPct", 60), "A listing at or under this share of Goblin value is a deal (from the next full scan).")
+  row(sell, "Duration", seg({{1, "12 h"}, {2, "24 h"}, {3, "48 h"}}, "duration", 60))
+  local tg = K.toggle(sell, "Prices in whole silver", function() return cfg().roundSilver end, function(v) cfg().roundSilver = v end)
+  tg:SetPoint("TOPLEFT", 14, y)
+
+  local look = UI.section(pf, K, half + 10, 0, W - half - 10, 300, "Window and tooltip")
+  y = -44
+  local tw = K.toggle(look, "Open with the auction house", function() return cfg().withAH end, function(v) cfg().withAH = v end)
+  tw:SetPoint("TOPLEFT", 14, y); y = y - 30
+  local tipNames = {{"value", "Goblin value"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
+    {"vendor", "Vendor price"}, {"sales", "Your sales"}}
+  local tl = K.label(look, "Tooltip lines"); tl:SetPoint("TOPLEFT", 14, y); y = y - 18
+  for _, t in ipairs(tipNames) do
+    local b = K.toggle(look, t[2], function() return cfg().tip[t[1]] end, function(v) cfg().tip[t[1]] = v end)
+    b:SetPoint("TOPLEFT", 14, y); y = y - 24
+  end
+
+  local th = UI.section(pf, K, 0, -310, W, UI.BH - 310, "Theme", "The accent and the slate's colour, the same themes as Leon's Academy. Shows after Reload UI.")
+  local prev = K.button(th, "<", 28, 24); prev:SetPoint("TOPLEFT", 14, -56)
+  local name = K.text(th, 14, C.text, K.BOLD); name:SetPoint("LEFT", prev, "RIGHT", 12, 0); name:SetWidth(200)
+  local nextB = K.button(th, ">", 28, 24); nextB:SetPoint("LEFT", prev, "RIGHT", 224, 0)
+  local reload = K.button(th, "Reload UI", 110, 24, true); reload:SetPoint("LEFT", nextB, "RIGHT", 16, 0)
+  reload:SetScript("OnClick", function() if ReloadUI then ReloadUI() end end)
+  local function step(d)
+    local cur = 1
+    for i, t in ipairs(NS.THEMES) do if t[1] == cfg().theme then cur = i end end
+    cur = (cur - 1 + d) % #NS.THEMES + 1
+    cfg().theme = NS.THEMES[cur][1]
+    UI.themeName()
+  end
+  function UI.themeName()
+    local t = NS.themeOf(cfg().theme)
+    name:SetText(t[2]); name:SetTextColor(t[3][1], t[3][2], t[3][3])
+    reload:SetLabel(t[1] == K.theme[1] and "Reload UI" or "Reload to apply")
+  end
+  prev:SetScript("OnClick", function() step(-1) end)
+  nextB:SetScript("OnClick", function() step(1) end)
+  UI.themeName()
+  UI.settingsSegs = {sell}
+end, function() if UI.themeName then UI.themeName() end end)

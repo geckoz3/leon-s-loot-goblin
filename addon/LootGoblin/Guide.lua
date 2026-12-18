@@ -1,0 +1,51 @@
+-- Leon's Loot Goblin: the feature guide (the Guide page). Every feature, grouped by page in the sidebar's order, a line
+-- or two each. A pull request that adds, renames, moves or removes a feature updates its entry here, in the same
+-- plain words as the changelog.
+local _, NS = ...
+NS = NS or {}
+
+-- {area, note, {{name, what it does}, ...}}
+NS.GUIDE = {
+  {"The window", "Opens beside the auction house, or anywhere with /goblin.", {
+    {"Full scan", "Every auction at once, about once every 15 minutes (the game's limit). Sets market prices and finds deals."},
+    {"Quick scan", "The lowest price of everything listed. Any time; fills in days a full scan hasn't."},
+    {"Status line", "What the scanner is doing, the bar while it reads, and when the next full scan is allowed."},
+    {"Move it", "Drag the header. /goblin reset puts it back in the middle. Escape closes it."},
+  }},
+  {"Overview", "The state of this auction house.", {
+    {"This auction house", "Your realm and faction, how many items have a price, and when you last scanned."},
+    {"Movers", "Items whose market price moved most: the last 3 days against the 11 before."},
+    {"Last 7 days", "Sales after the cut, buys, deposits and what came back unsold, from the Ledger."},
+  }},
+  {"Deals", "Bargains from your last full scan.", {
+    {"Under value", "Listings at or under your deal line (Settings) of their Goblin value that make money after the cut."},
+    {"Vendor flips", "Listings a vendor pays more for than they cost."},
+    {"Find", "Searches for the item in the auction house's Buy tab, where you buy it."},
+  }},
+  {"Sell", "Post what's in your bags at the right price.", {
+    {"Posts at", "One step under the lowest other seller, never under your floor; waits at full value when the market is under it."},
+    {"Live check", "Picking an item looks up its listings now, so the price isn't from an old scan."},
+    {"Post", "Posts it and picks the next item: click Post down the list to sell your bags."},
+    {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},
+  }},
+  {"My auctions", "Your auctions and who undercut them.", {
+    {"Undercut", "Another seller asks less than you at your last scan."},
+    {"Cancel next undercut", "Takes back the next undercut auction, one per click, to post again from Sell."},
+  }},
+  {"Ledger", "Your auction house history on this realm.", {
+    {"Sold and Bought", "From the auction house's mail: open your mailbox to bring them in."},
+    {"Posted, Expired, Cancelled", "What you posted here, and what came back."},
+  }},
+  {"Tooltips", "Prices on every item tooltip.", {
+    {"Goblin value", "What the item really sells around: the middle of the last 14 days' market prices, recent days counting more."},
+    {"Lowest now", "The lowest other seller at your last scan, and how long ago."},
+    {"Listed, Trend, Vendor", "How many are up, how the price moved this week, and what a vendor pays."},
+    {"Your sales", "How many you've sold and for how much each, and how many came back."},
+    {"Shift", "Hold Shift on a stack in your bags for the whole stack's worth."},
+  }},
+  {"Settings", "How it sells, and how it looks.", {
+    {"Undercut, Floor, Deal line, Duration", "How far under to post, the least you'll take, what counts as a deal, and how long auctions last."},
+    {"Tooltip lines", "Turn each line on or off."},
+    {"Theme", "The same themes as Leon's Academy. Shows after Reload UI."},
+  }},
+}

@@ -1,0 +1,231 @@
+"""Tests for Leon's Loot Goblin, outside the game.
+
+Loads the addon's files into a Lua 5.1 runtime with a mock of the WoW API (mock_frames.lua: frames; mock_wow.lua: items,
+the modern auction house, bags and mail) and walks through login, every page and command, both scans, the price maths,
+deals, selling, your auctions, the ledger, the tooltip, every theme and the self-check.
+The mock answers unknown methods with nil, so it catches load errors and logic errors, not layout: layout needs a
+screenshot from the game.
+
+    pip install lupa
+    python tests/test_addon.py
+"""
+import os
+import re
+import sys
+
+from lupa import lua51
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ADDON = os.path.join(ROOT, "addon", "LootGoblin")
+TESTS = os.path.join(ROOT, "tests")
+TOC = open(os.path.join(ADDON, "LootGoblin.toc"), encoding="utf-8").read()
+FILES = [l.strip() for l in TOC.splitlines() if l.strip().endswith(".lua")]
+DAY = 1797000000 // 86400  # the mock's GetServerTime, in days
+
+# a Runecloth history: two days at 1g, so its Goblin value is 1g before any scan
+SAVED = """{realms = {["Forever-Alliance"] = {items = {
+  [14047] = {d = {[%d] = {10000, 9800, 500, 30, 1, 1}, [%d] = {10000, 9900, 480, 28, 1, 1}, [%d] = {7000, 6000, 400, 20, 1, 1}}},
+}}}}""" % (DAY - 1, DAY - 2, DAY - 40)
+
+
+def boot(saved=SAVED):
+    L = lua51.LuaRuntime(unpack_returned_tuples=True)
+    L.execute(open(os.path.join(TESTS, "mock_frames.lua")).read())
+    L.execute(open(os.path.join(TESTS, "mock_wow.lua")).read())
+    L.execute("__msgs = {}; DEFAULT_CHAT_FRAME = {AddMessage = function(_, m) table.insert(__msgs, m) end}")
+    L.execute("LootGoblinDB = " + saved)
+    ns = L.eval("{}")
+    for f in FILES:
+        L.execute("local src, ns = ...; local f = assert(loadstring(src, '" + f + "')); f('LootGoblin', ns)",
+                  open(os.path.join(ADDON, f), encoding="utf-8").read(), ns)
+    L.execute("__fire('ADDON_LOADED', 'LootGoblin'); __fire('PLAYER_LOGIN')")
+    return L, ns
+
+
+FAILS = []
+
+
+def check(name, ok, detail=""):
+    print(("ok    " if ok else "FAIL  ") + name + (("  " + str(detail)) if detail and not ok else ""))
+    if not ok:
+        FAILS.append(name)
+
+
+def lua(L, code, ns):
+    return L.execute("local NS = ...\n" + code, ns)
+
+
+def chat(L):
+    return " | ".join(str(m) for m in L.eval("__msgs").values())
+
+
+# ---------------------------------------------------------------- 1. files, TOC, login
+lua_files = sorted(f for f in os.listdir(ADDON) if f.endswith(".lua"))
+check("every .lua file is in the TOC, and every TOC file exists", sorted(FILES) == lua_files, f"TOC {FILES} vs folder {lua_files}")
+toc_ver = re.search(r"^## Version: (\S+)", TOC, re.M).group(1)
+log = open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read()
+top = re.search(r"^## (\S+)", log, re.M)
+check("CHANGELOG's top section is the TOC's version", top and top.group(1) == toc_ver, f"{top and top.group(1)} vs {toc_ver}")
+
+L, ns = boot()
+check("window builds at login", ns.uiError is None, ns.uiError)
+check("old days are pruned at login (40 days back)", lua(L, "return NS.P.item(14047).d[%d] == nil" % (DAY - 40), ns))
+res = lua(L, '''local out = {}
+for _, k in ipairs(NS.ui.order) do local ok, e = pcall(NS.ui.open, k); if not ok or NS.ui.pages[k].failed then
+  table.insert(out, k .. ": " .. tostring(e or NS.ui.pages[k].failed)) end end
+for _, c in ipairs({"", "", "deals", "sell", "auctions", "ledger", "settings", "guide", "overview", "help", "reset", "price 14047", "scan", "quick", "bogus"}) do
+  local ok, e = pcall(SlashCmdList.LOOTGOBLIN, c); if not ok then table.insert(out, "/goblin " .. c .. ": " .. tostring(e)) end end
+return table.concat(out, "; ")''', ns)
+check("every page opens and every slash command runs", res == "", res)
+check("sidebar order", list(lua(L, "return NS.ui.order", ns).values()) ==
+      ["overview", "deals", "sell", "auctions", "ledger", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
+check("scanning away from the auction house says why", "open the auction house first" in chat(L), chat(L)[-300:])
+check("no errors in chat after login and every page", "error" not in chat(L).lower() and ns.lastError is None, ns.lastError)
+
+# ---------------------------------------------------------------- 2. price maths
+check("market: an empty list has no price", lua(L, "return NS.P.market({}) == nil", ns))
+m = lua(L, "return NS.P.market({{100, 10}, {102, 10}, {105, 10}, {110, 20}, {300, 5}, {20, 5}})", ns)
+check("market: the cheapest of the normal listings (the 20c stack is a deal, not the market)", 100 <= m <= 105, m)
+m = lua(L, "return NS.P.market({{1000, 1}})", ns)
+check("market: one listing is its own price", m == 1000, m)
+m = lua(L, "return NS.P.market({{1000, 5}, {1010, 5}, {1020, 5}, {99999, 200}})", ns)
+check("market: a wall of overpriced stacks is the median, and sets the market", m == 99999, m)
+check("Goblin value from saved history: 1g", lua(L, "return (NS.P.value(14047))", ns) == 10000)
+check("public API: LootGoblin.API.v1.GetPrice", L.eval("LootGoblin.API.v1.GetPrice('test', 14047)") == 10000)
+check("public API takes an item link", L.eval("LootGoblin.API.v1.GetPrice('test', '|Hitem:14047::|h[Runecloth]|h')") == 10000)
+
+# ---------------------------------------------------------------- 3. full scan at the auction house
+L.execute("__fire('AUCTION_HOUSE_SHOW')")
+check("the window opens beside the auction house", lua(L, "return NS.ui.frame:IsShown() and NS.ui.docked", ns))
+pt = lua(L, "local p, rel, rp = NS.ui.frame:GetPoint(1); return p .. ' ' .. tostring(rel == AuctionHouseFrame) .. ' ' .. rp", ns)
+check("docked to the auction house's right edge", pt == "TOPLEFT true TOPRIGHT", pt)
+ok = lua(L, "return NS.scan.full()", ns)
+L.execute("__runTimers()")
+check("full scan runs once though the game's event comes twice", ok and L.eval("__replicates") == 1 and lua(L, "return NS.scan.busy", ns) is None)
+r = lua(L, "local it = NS.P.item(14047); local d = it.d[NS.day()]; return d[1], it.lo, it.q, it.n, d[6]", ns)
+check("Runecloth today: market 75s (the 30s stack set aside), lowest other 30s, 110 in 6 auctions, from a full scan",
+      r == (7500, 3000, 110, 6, 1), r)
+check("Goblin value still 1g after one odd day (median)", lua(L, "return (NS.P.value(14047))", ns) == 10000)
+check("Thorium priced from its first full scan", lua(L, "return (NS.P.value(12359))", ns) == 5000)
+check("the next full scan waits 15 minutes", lua(L, "local ok, why = NS.scan.canFull(); return (not ok) and why:find('15 minutes') ~= nil", ns))
+deals = lua(L, "local out = {}; for _, d in ipairs(NS.realm().deals) do table.insert(out, d.id .. ':' .. d.kind .. ':' .. d.u .. ':' .. d.profit) end; return table.concat(out, ',')", ns)
+check("deals: the 30s Runecloth (profit 65s x 20) and the 5c Linen a vendor pays 13c for; not your own stack",
+      deals == "14047:value:3000:130000,2589:vendor:5:160", deals)
+check("deals survive a reload (saved)", lua(L, "return #LootGoblinDB.realms['Forever-Alliance'].deals", ns) == 2)
+check("scan done said in chat", "full scan done: 4 items priced, 2 deals" in chat(L), chat(L)[-300:])
+
+# ---------------------------------------------------------------- 4. quick scan
+ok = lua(L, "return NS.scan.quick()", ns)
+r = lua(L, "local it = NS.P.item(14047); local d = it.d[NS.day()]; return d[1], it.lo, NS.P.item(7910).lo", ns)
+check("quick scan pages through, keeps the full scan's market, updates the lowest, adds new items", ok and r == (7500, 9000, 70000), r)
+
+# ---------------------------------------------------------------- 5. tooltip
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
+lines = " / ".join(L.eval("GameTooltip.lines").values())
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lines)
+check("tooltip: Goblin value, lowest, listed, vendor", all(s in plain for s in ["Goblin value || 1g", "Lowest now || 90s", "Listed", "Vendor || 4s"]), plain)
+lua(L, "NS.cfg().tip.vendor = false", ns)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip lines can be turned off", "Vendor" not in plain, plain)
+lua(L, "NS.cfg().tip.vendor = true", ns)
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 123456})")
+check("no lines for an item never seen", L.eval("GameTooltip.lines") is None)
+
+# ---------------------------------------------------------------- 6. selling
+rows = lua(L, "local out = {}; for _, r in ipairs(NS.sell.bagItems()) do table.insert(out, r.id .. 'x' .. r.count) end; return table.concat(out, ',')", ns)
+check("Sell lists bag items once each, counts added, bound items left out", rows == "14047x27,9999x1" or rows == "9999x1,14047x27", rows)
+lua(L, "NS.ui.open('sell')", ns)
+sel = lua(L, "for _, r in ipairs(NS.sell.rows) do if r.id == 14047 then NS.sell.select(r) end end; local s = NS.sell; return s.sel.id, s.sel.live, s.priceBox:GetText(), s.qtyBox:GetText()", ns)
+check("picking Runecloth checks it live: lowest other 97s (yours left out), posts 1s under at 96s, all 27",
+      sel == (14047, 9700, "96s", "27"), sel)
+dep = lua(L, "return NS.sell.depText:GetText()", ns)
+check("deposit and what you get after the cut, before posting", "deposit" in dep and "after the cut" in dep, dep)
+lua(L, "NS.sell.postBtn.scripts.OnClick(NS.sell.postBtn)", ns)
+post = lua(L, "local p = __posts[1]; return p and (p[1] .. ':' .. p[2] .. ':' .. p[3] .. ':' .. p[4] .. ':' .. p[5])", ns)
+check("Post posts all 27 Runecloth at 96s for 24 h as a commodity", post == "commodity:14047:2:27:9600", post)
+led = lua(L, "local r = NS.realm().ledger[#NS.realm().ledger]; return r.kind, r.id, r.q, r.total, r.fee", ns)
+check("the post is in the Ledger with its deposit", led == ("posted", 14047, 27, 259200, 810), led)
+price, why = lua(L, "local p, w = NS.sell.suggest(9999, 240000); return p, w", ns)
+check("an item with no Goblin value posts 1s under the live lowest", price == 239900, (price, why))
+price, why = lua(L, "local p, w = NS.sell.suggest(14047, 5000); return p, w", ns)
+check("lowest under the floor (80% of 1g): waits at full value", price == 10000 and "floor" in why, (price, why))
+price, why = lua(L, "local p, w = NS.sell.suggest(14047, false); return p, w", ns)
+check("nobody else selling: at value", price == 10000, (price, why))
+lua(L, "NS.cfg().undercut = 'pct5'", ns)
+price = lua(L, "return (NS.sell.suggest(14047, 9700))", ns)
+check("undercut 5%, in whole silver", price == 9200, price)
+lua(L, "NS.cfg().undercut = 'silver'", ns)
+check("parse money: 12g 34s 5c, 250s, 3.5", [lua(L, "return NS.parseMoney('%s')" % s, ns) for s in ["12g 34s 5c", "250s", "3.5"]] == [123405, 25000, 35000])
+check("parse money: nonsense is nil", lua(L, "return NS.parseMoney('lots')", ns) is None)
+
+# ---------------------------------------------------------------- 7. my auctions
+lua(L, "NS.ui.open('auctions')", ns)
+own = lua(L, "local out = {}; for _, r in ipairs(NS.sell.owned) do table.insert(out, r.auctionID .. (r.undercut and 'U' or '') .. (r.sold and 'S' or '')) end; return table.concat(out, ',')", ns)
+check("My auctions: Runecloth at 99s is undercut (97s live), first; Thorium isn't; the Star Ruby sold", own == "501U,502,503S", own)
+lua(L, "NS.sell.cancelNext.scripts.OnClick(NS.sell.cancelNext)", ns)
+check("Cancel next undercut cancels that one auction", list(L.eval("__cancels").values()) == [501])
+check("the cancel is in the Ledger", lua(L, "return NS.realm().ledger[#NS.realm().ledger].kind", ns) == "cancelled")
+ok, why = lua(L, "return NS.sell.cancel({auctionID = 503, id = 7910, q = 1})", ns)
+check("a sold auction can't be cancelled", not ok and "won't" in why, why)
+
+# ---------------------------------------------------------------- 8. deals page and Find
+lua(L, "NS.ui.open('deals')", ns)
+check("Deals page lists both deals", lua(L, "return #NS.ui.dealList.data", ns) == 2)
+lua(L, "NS.ui.dealKind = 'vendor'; NS.ui.refresh()", ns)
+check("Vendor flips filter", lua(L, "return #NS.ui.dealList.data == 1 and NS.ui.dealList.data[1].id == 2589", ns))
+lua(L, "local b = NS.ui.dealList.rows[1].cells[8]; b.scripts.OnClick(b)", ns)
+check("Find searches the auction house's Buy tab for it", L.eval("__searchText") == "Linen Cloth" and L.eval("__searchStarted") and L.eval("__displayMode") == 1)
+
+# ---------------------------------------------------------------- 9. ledger from the mail
+L.execute("__fire('MAIL_INBOX_UPDATE'); __fire('MAIL_INBOX_UPDATE')")
+kinds = lua(L, "local out = {}; for _, r in ipairs(NS.realm().ledger) do table.insert(out, r.kind) end; return table.concat(out, ',')", ns)
+check("mail: a sale, a buy and an expired auction, once each though the mailbox updates twice; a letter from Gran isn't",
+      kinds == "posted,cancelled,sold,bought,expired", kinds)
+s = lua(L, "local s = NS.ledger.sum(7); return s.income, s.spent, s.cut, s.expired, s.deposits", ns)
+check("7-day sums: 19g after the cut, 5g spent, 1g cut, 1 back unsold, 8s 10c deposit", s == (190000, 50000, 10000, 1, 810), s)
+check("your sales per item: 20 Runecloth at 1g", lua(L, "return NS.ledger.itemStats(14047)", ns) == (20, 10000, 0))
+L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = 14047})")
+plain = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(L.eval("GameTooltip.lines").values()))
+check("tooltip shows your sales", "Your sales || 20 sold, 1g each" in plain, plain)
+lua(L, "NS.ui.open('ledger')", ns)
+check("Ledger page, newest first", lua(L, "return NS.ui.ledList.data[1].kind", ns) == "expired")
+lua(L, "NS.ui.open('overview')", ns)
+inc = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lua(L, "return NS.ui.ovl.income:GetText()", ns))
+check("Overview shows the 7-day sales", inc == "19g", inc)
+
+# ---------------------------------------------------------------- 10. self-check, closing, themes, media
+run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)
+fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
+check("self-check passes at the auction house", run[0] == 0 and fails == "", fails)
+L.execute("__fire('AUCTION_HOUSE_CLOSED')")
+check("closing the auction house closes the window it opened", lua(L, "return not NS.ui.frame:IsShown() and not NS.ui.docked", ns))
+bad = lua(L, '''local out = {}
+for _, t in ipairs(NS.THEMES) do NS.kit = nil; NS.cfg().theme = t[1]; local ok, e = pcall(NS.makeKit); if not ok then table.insert(out, t[1] .. ": " .. tostring(e)) end end
+NS.kit = nil; NS.cfg().theme = "undermine"; NS.makeKit(); return table.concat(out, "; ")''', ns)
+check("every theme builds", bad == "", bad)
+check("Undermine is the default theme", lua(L, "return NS.DEFAULTS.theme", ns) == "undermine")
+missing = []
+for f in L.eval("__texfiles").keys():
+    if f.startswith("Interface\\AddOns\\LootGoblin\\"):
+        rel = f[len("Interface\\AddOns\\LootGoblin\\"):].replace("\\", "/")
+        if not any(os.path.exists(os.path.join(ADDON, rel + ext)) for ext in ("", ".tga", ".blp")):
+            missing.append(rel)
+check("every picture a texture asks for is in the addon (corner sizes 4, 8, 12 only)", not missing, missing)
+pages = [lua(L, "return NS.ui.pages['%s'].name" % k, ns) for k in lua(L, "return NS.ui.order", ns).values()]
+areas = list(lua(L, "local o = {}; for _, a in ipairs(NS.GUIDE) do table.insert(o, a[1]) end; return o", ns).values())
+check("the feature guide has an area for every sidebar page", all(p in areas for p in pages if p != "Guide"), (pages, areas))
+check("no errors in chat at the end", "couldn't" not in chat(L).lower() and ns.lastError is None, ns.lastError)
+
+# a client with no full scan: Quick scan still works, Full scan says why
+L2, ns2 = boot("nil")
+L2.execute("C_AuctionHouse.ReplicateItems = nil; __fire('AUCTION_HOUSE_SHOW')")
+ok, why = lua(L2, "return NS.scan.full()", ns2)
+check("no full scan on this client: says to use Quick scan", not ok and "Quick scan" in why, why)
+check("fresh install builds with no saved data", ns2.uiError is None and lua(L2, "return NS.P.count()", ns2) == 0)
+
+print()
+if FAILS:
+    print("%d failed: %s" % (len(FAILS), ", ".join(FAILS)))
+    sys.exit(1)
+print("all passed")

@@ -1,0 +1,17 @@
+# BigWigs packager: builds the CurseForge / GitHub release zip from a tag (see .github/workflows/release.yml).
+# The zip holds one folder, LootGoblin (the folder name keeps players' saved data: never rename it).
+package-as: LootGoblin
+
+move-folders:
+  LootGoblin/addon/LootGoblin: LootGoblin
+
+ignore:
+  - tools
+  - tests
+  - .claude
+  - "*.md"
+  - docs
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

@@ -1,0 +1,30 @@
+# Glossary
+
+The words the addon, its code, commits and our conversations use. Use these; don't invent synonyms.
+
+- **Full scan**: every auction at once (`C_AuctionHouse.ReplicateItems`). Once every 15 minutes. Sets market prices
+  and finds deals.
+- **Quick scan**: an empty browse search, page by page. Each item's lowest price and how many are listed; no market
+  price, no deals. Any time.
+- **Live check**: one item's listings right now (`S.search`), when you pick it on Sell.
+- **Listing / auction**: one auction. Its **unit price** is its buyout divided by how many it holds.
+- **Lowest** (lowest other seller): the cheapest unit price not yours, at the last scan or live check.
+- **Market price**: one day's price for an item, from that day's listings (`P.market`): set aside listings under half
+  or over three times the median, then the cheapest 15-30% of the rest.
+- **Goblin value**: what an item really sells around: the weighted median of the last 14 days' market prices, each day
+  back counting 0.8 of the day after (`P.value`). Our name for Auctioneer's market price. Never "price" alone.
+- **Trend**: the last 3 days' average market price against the 11 before, in percent.
+- **Movers**: the items with the biggest trends, up and down (Overview).
+- **Deal**: a listing at or under the **deal line** (Settings, 70%) of its Goblin value that makes at least 50s after
+  the cut; or a **vendor flip**: a listing a vendor pays more for than it costs.
+- **Cut**: the auction house's 5% of a sale. **Deposit**: what posting costs, lost if it doesn't sell.
+- **Floor**: the least a post goes for: the higher of Floor% (Settings, 80%) of the Goblin value and what a vendor pays
+  plus the cut.
+- **Undercut**: how far under the lowest a post goes (1 silver, 1%, 5% or match). On My auctions, **undercut** means
+  someone else asks less than you.
+- **Posts at**: the price Sell would post an item at (`SL.suggest`).
+- **Ledger**: your auction house history on this realm: Sold, Bought, Posted, Cancelled, Expired.
+- **Auction house** (in code `realm`): a realm and faction, `Realm-Faction`. Each has its own prices and ledger.
+- **Soft Slate**: the look from Leon's Academy 3.0: rounded slate cards, Inter, the theme's colour through the slate.
+- **Theme**: an accent colour from `NS.THEMES`, the same 20 as Leon's Academy. Undermine is Loot Goblin's default.
+- **The player**: Matthew (geckoz3), who plays and tests it. Write pull requests and the changelog for him.

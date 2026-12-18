@@ -1,0 +1,133 @@
+-- Leon's Loot Goblin self-check. /goblin selftest runs the addon's own checks inside the game and saves the results in
+-- LootGoblinCheckDB, which the game writes to WTF\Account\<account>\SavedVariables\LootGoblin.lua on /reload or logout.
+-- tools/read_selfcheck.py finds that file and prints the report.
+-- It also keeps the Lua errors Loot Goblin raises while you play, so they're in the file too.
+-- Each check guards on the feature it tests (need()): a feature this build or client doesn't have is skipped, not failed.
+-- The checks only read and open pages; nothing is posted, bought or cancelled.
+local _, NS = ...
+NS = NS or {}
+local MAXERR, MAXRUNS = 40, 10
+local SC = {checks = {}}
+NS.selfCheck = SC
+local dateFn = date or (os and os.date)
+local function stamp() return dateFn and dateFn("%Y-%m-%d %H:%M:%S") or "" end
+SC.session = NS.now()
+
+local function db()
+  if type(LootGoblinCheckDB) ~= "table" then LootGoblinCheckDB = {} end
+  local d = LootGoblinCheckDB
+  d.v = 1
+  d.runs = type(d.runs) == "table" and d.runs or {}
+  d.errors = type(d.errors) == "table" and d.errors or {}
+  return d
+end
+local function trim(list, n) while #list > n do table.remove(list, 1) end end
+
+-- an error from our code: kept (same message: counted), newest last
+function SC.record(kind, msg)
+  msg = tostring(msg or ""):sub(1, 700)
+  if NS.issecret(msg) then msg = "(hidden by the game)" end
+  local d = db()
+  for _, e in ipairs(d.errors) do
+    if e.msg == msg and e.session == SC.session then e.count = (e.count or 1) + 1; e.when = NS.now(); return end
+  end
+  table.insert(d.errors, {when = NS.now(), date = stamp(), kind = kind, msg = msg, step = SC.step, session = SC.session, count = 1})
+  trim(d.errors, MAXERR)
+end
+-- Lua errors that mention this addon's folder
+if geterrorhandler and seterrorhandler then
+  local prev = geterrorhandler()
+  seterrorhandler(function(msg, ...)
+    if type(msg) == "string" and not NS.issecret(msg) and msg:find("LootGoblin", 1, true) then pcall(SC.record, "lua", msg) end
+    if prev then return prev(msg, ...) end
+  end)
+end
+
+-- add(id, name, fn): fn returns "pass" | "fail" | "warn" | "skip", detail
+local function add(id, name, fn) table.insert(SC.checks, {id = id, name = name, fn = fn}) end
+SC.add = add
+local function need(cond, why) if not cond then error({skip = why or "not in this build"}) end end
+SC.need = need
+local function AH(fn) return NS.api("AuctionHouse", fn) end
+
+add("api", "The client's auction house functions", function()
+  local want = {"ReplicateItems", "GetNumReplicateItems", "GetReplicateItemInfo", "SendBrowseQuery", "GetBrowseResults",
+    "SendSearchQuery", "GetCommoditySearchResultInfo", "GetItemSearchResultInfo", "PostCommodity", "PostItem",
+    "QueryOwnedAuctions", "GetOwnedAuctions", "CancelAuction", "CalculateCommodityDeposit", "CalculateItemDeposit"}
+  local miss = {}
+  for _, f in ipairs(want) do if not AH(f) then table.insert(miss, f) end end
+  if #miss == 0 then return "pass", "all " .. #want .. " there" end
+  if not AH("ReplicateItems") and AH("SendBrowseQuery") then return "warn", "no full scan on this client (Quick scan still works); missing: " .. table.concat(miss, ", ") end
+  return "fail", "missing: " .. table.concat(miss, ", ")
+end)
+add("saved", "Saved data for this auction house", function()
+  local r = NS.realm()
+  local n = 0
+  for _ in pairs(r.items) do n = n + 1 end
+  return "pass", string.format("%s: %d items, %d deals, %d ledger lines, last full scan %s", NS.realmKey(), n, #r.deals, #r.ledger, NS.ago(r.lastFull))
+end)
+add("market", "Market price maths on a sample", function()
+  -- one stack at 20c (a deal, set aside) and one at 300c; the market is the cheapest of the rest: 100 to 105
+  local m = NS.P.market({{100, 10}, {102, 10}, {105, 10}, {110, 20}, {300, 5}, {20, 5}})
+  if m and m >= 100 and m <= 105 then return "pass", "sample gives " .. m .. "c" end
+  return "fail", "sample gave " .. tostring(m) .. "c, expected 100-105"
+end)
+add("tooltip", "Prices on item tooltips", function()
+  if not NS.tip.hooked then return "fail", "the tooltip hook isn't in" end
+  return "pass", "hooked through " .. NS.tip.hooked
+end)
+add("window", "The window and every page", function()
+  need(NS.ui and NS.ui.build, "no window in this build")
+  if NS.uiError then return "fail", NS.uiError end
+  local wasShown = NS.ui.frame and NS.ui.frame:IsShown()
+  local was = NS.ui.current
+  local bad = {}
+  for _, k in ipairs(NS.ui.order) do
+    local ok, e = pcall(NS.ui.open, k)
+    local p = NS.ui.pages[k]
+    if not ok then table.insert(bad, k .. ": " .. tostring(e)) elseif p.failed then table.insert(bad, k .. ": " .. p.failed) end
+  end
+  NS.ui.show(was or "overview")
+  if not wasShown and NS.ui.frame then NS.ui.frame:Hide() end
+  if #bad > 0 then return "fail", table.concat(bad, "; ") end
+  return "pass", #NS.ui.order .. " pages open"
+end)
+add("ledger", "Ledger reads the auction house's mail", function()
+  local p = NS.ledger.patterns()
+  need(p.expired, "no expired-mail wording")
+  local s = (rawget(_G, "AUCTION_EXPIRED_MAIL_SUBJECT") or "Auction expired: %s"):gsub("%%s", "Linen Cloth")
+  if ("" .. s):match(p.expired) ~= "Linen Cloth" then return "fail", "the expired-mail pattern doesn't match the game's wording" end
+  return "pass", string.format("%d lines; mail wording understood", #NS.realm().ledger)
+end)
+add("scan", "Scanning at the auction house", function()
+  need(NS.ahOpen, "open the auction house, then run the self-check again")
+  local okF, whyF = NS.scan.canFull()
+  local okQ, whyQ = NS.scan.canQuick()
+  return (okQ or okF) and "pass" or "warn", "full scan: " .. (okF and "ready" or whyF) .. "; quick scan: " .. (okQ and "ready" or whyQ)
+end)
+
+function SC.run()
+  local d = db()
+  local run = {when = NS.now(), date = stamp(), session = SC.session, version = NS.VERSION, checks = {}, counts = {pass = 0, fail = 0, warn = 0, skip = 0}}
+  for n, c in ipairs(SC.checks) do
+    SC.step = c.id
+    local ok, st, detail = pcall(c.fn)
+    if not ok then
+      if type(st) == "table" and st.skip then st, detail = "skip", st.skip
+      else detail = tostring(st); st = "fail" end
+    end
+    st = run.counts[st] and st or "fail"
+    run.counts[st] = run.counts[st] + 1
+    table.insert(run.checks, {id = c.id, name = c.name, status = st, detail = detail, n = n})
+  end
+  SC.step = nil
+  table.insert(d.runs, run)
+  trim(d.runs, MAXRUNS)
+  SC.last = run
+  local c = run.counts
+  NS.say(string.format("self-check: %d passed, %d failed, %d warned, %d skipped. /reload to save it for tools/read_selfcheck.py.", c.pass, c.fail, c.warn, c.skip))
+  for _, x in ipairs(run.checks) do
+    if x.status == "fail" or x.status == "warn" then NS.say((x.status == "fail" and NS.C.red or NS.C.gold) .. x.status .. "|r " .. x.name .. ": " .. tostring(x.detail)) end
+  end
+  return run
+end

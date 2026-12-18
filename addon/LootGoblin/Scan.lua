@@ -83,7 +83,7 @@ function S.dealOf(id, unit, qty)
   local cfg = NS.cfg()
   local v = NS.P.value(id)
   local vendor = S.vc[id]
-  if not vendor then vendor = select(4, NS.item(id)) or 0; S.vc[id] = vendor end
+  if not vendor then vendor = NS.vendor(id) or 0; S.vc[id] = vendor end
   if vendor > unit then
     return {id = id, u = unit, q = qty, v = v, vendor = vendor, kind = "vendor", profit = (vendor - unit) * qty}
   end
@@ -126,14 +126,13 @@ end
 -- item database has them, and some are wrong on Forever: Glowing Scorpid Blood is 20s 80c in the data and about 11s
 -- in the game. During a full scan most items aren't loaded yet, so NS.item gave the data's price and Deals showed
 -- flips that weren't. A vendor flip is now never shown on the data's price alone.
+-- (2.16.0) The game's price saved from an earlier time counts as the game's (NS.vendor): a flip on an item that isn't
+-- loaded right now is confirmed at once when its price is saved. Not known yet: the loader is asked for it.
 function S.gameVendor(id)
   id = NS.baseId(id)
   if type(id) ~= "number" then return nil end
-  local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-  local name, _, _, _, _, _, _, _, _, _, vendor = NS.V(gi, id)
-  if name and type(vendor) == "number" then return vendor end
-  local req = C_Item and C_Item.RequestLoadItemDataByID
-  if req then NS.V(req, id) end
+  local v, from = NS.vendor(id)
+  if from == "game" then return v end
   return nil
 end
 -- (2.13.1) a vendor flip checked against the game's own vendor price: true (a flip at that price; its Worth and
@@ -256,6 +255,7 @@ function S.store(by, deals, full)
   local suspects = {}
   for id, b in pairs(by) do
     NS.P.add(id, full and NS.P.market(b.list) or nil, b.lo, b.q, b.n, full, t, b.link)
+    NS.wantVendor(id) -- (2.16.0) the game's vendor price for everything seen, loaded in the background
     if full and b.lo and type(id) == "number" and b.ones == b.n and S.stackOf(id) > 1 then suspects[id] = b.lo end
     n = n + 1
   end

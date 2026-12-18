@@ -129,8 +129,13 @@ check("a Goblin value under the vendor price, or no vendor price at all, is neve
 # (2.13.1) a vendor flip uses the game's own vendor price, never the built-in data's alone
 check("the built-in data says 20s 80c for Glowing Scorpid Blood (wrong on Forever)", lua(L, "return NS.db.get(19933).vendor", ns) == 2080)
 L.execute("__uncached[19933] = true; __noLoad = true")
-r = lua(L, "NS.scan.vc = {}; local d = NS.scan.dealOf(19933, 1653, 290); return d and d.kind, d and d.vendor, NS.scan.confirmVendor(d), NS.scan.showable(d)", ns)
-check("an item the game hasn't loaded: the data's 20s 80c makes a candidate, but it isn't confirmed or shown", r == ("vendor", 2080, None, False), r)
+# (2.16.0) the full scan asked the game for it, and its 11s 80c was saved: with it unloaded again, the saved price is used
+r = lua(L, "NS.scan.vc = {}; return LootGoblinDB.vendor[19933], NS.vendor(19933), NS.scan.dealOf(19933, 1653, 290) == nil", ns)
+check("(2.16.0) the game's 11s 80c was saved during the scan; unloaded again, no flip candidate at 16s 53c", r == (1180, 1180, True), r)
+r = lua(L, "return select(2, NS.vendor(19933)), select(4, NS.item(19933)), select(6, NS.item(19933))", ns)
+check("(2.16.0) a saved price counts as the game's, for NS.item too", r == ("game", 1180, "game"), r)
+r = lua(L, "LootGoblinDB.vendor[19933] = nil; NS.scan.vc = {}; local d = NS.scan.dealOf(19933, 1653, 290); return d and d.kind, d and d.vendor, NS.scan.confirmVendor(d), NS.scan.showable(d)", ns)
+check("an item the game hasn't loaded and never told us: the data's 20s 80c makes a candidate, but it isn't confirmed or shown", r == ("vendor", 2080, None, False), r)
 L.execute("__noLoad = false; __uncached[19933] = nil")
 r = lua(L, "local d = {id = 19933, u = 1653, q = 290, kind = 'vendor', vendor = 2080, profit = 123830}; return NS.scan.confirmVendor(d), d.vendor", ns)
 check("once the game has it: 11s 80c, so 16s 53c each is no flip", r == (False, 1180), r)
@@ -761,10 +766,15 @@ L10, ns10 = boot("""{marketLowest = true, realms = {["Forever-Alliance"] = {item
   {id = 19933, u = 1653, q = 290, kind = "vendor", vendor = 2080, profit = 123830},
   {id = 2589, u = 5, q = 20, kind = "vendor", vendor = 13, profit = 160}}}}}""" % DAY)
 lua(L10, "NS.ui.toggle(true); NS.ui.open('deals'); NS.ui.dealKind = 'vendor'; NS.ui.refresh()", ns10)
+r = lua(L10, "local out = {}; for _, d in ipairs(NS.realm().deals) do table.insert(out, d.id) end; return table.concat(out, ','), #NS.ui.dealList.data", ns10)
+check("(2.16.0) before the game answers, the unconfirmed Glowing Scorpid Blood flip is saved but hidden", r == ("19933,2589", 1), r)
+# (2.16.0) the loader asks the game in the background; its answer arrives a moment later
+L10.execute("__runTimers()")
+lua(L10, "NS.ui.refresh()", ns10)
 r = lua(L10, "local out = {}; for _, d in ipairs(NS.realm().deals) do table.insert(out, d.id) end; return table.concat(out, ','), #NS.ui.dealList.data, NS.realm().vflip", ns10)
 check("saved Glowing Scorpid Blood flips (sold at 16s 53c, vendors for 11s 80c) are dropped; the Linen flip stays", r[0] == "2589" and r[1] == 1, r)
 L10.execute("__uncached[19933] = true; __noLoad = true")
-lua(L10, "table.insert(NS.realm().deals, {id = 19933, u = 1000, q = 10, kind = 'vendor', vendor = 2080, profit = 10800}); NS.ui.refresh()", ns10)
+lua(L10, "LootGoblinDB.vendor[19933] = nil; table.insert(NS.realm().deals, {id = 19933, u = 1000, q = 10, kind = 'vendor', vendor = 2080, profit = 10800}); NS.ui.refresh()", ns10)
 check("(2.13.1) a saved flip the game hasn't loaded stays saved but isn't listed", lua(L10, "return #NS.realm().deals, #NS.ui.dealList.data", ns10) == (2, 1))
 L10.execute("__noLoad = false; __uncached[19933] = nil; __fire('GET_ITEM_INFO_RECEIVED', 19933); __runTimers()")
 r = lua(L10, "local d = NS.realm().deals[2]; return #NS.ui.dealList.data, d.vendor, d.profit", ns10)
@@ -859,6 +869,78 @@ check("no sales counted from scans over 4 hours apart, or from a scan that read 
 lua(LS, "NS.P.add(3000, 500, 500, 10, 2, true); NS.P.item(4000, true).d[NS.day() - 5] = {700, 700, 10, 5, 1, 1}; NS.P.cache = {}", nss)
 r = lua(LS, "local a, b = NS.P.info(3000), NS.P.info(4000); return a.rough, a.stale, b.rough, b.stale", nss)
 check("one day of scans and 2 listings is rough; a price 5 days old is stale", r == (True, None, True, 5), r)
+
+# ---------------------------------------------------------------- (2.16.0) vendor prices from the game, saved
+def tip_plain(L, key):
+    L.execute("GameTooltip.lines = nil; GameTooltip.lgDone = nil; __tipHook(GameTooltip, {id = %s})" % key)
+    v = L.eval("GameTooltip.lines")
+    return re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", " / ".join(v.values())) if v else ""
+
+
+LV, nsv = boot("nil")
+LV.execute("__runTimers()")
+r = lua(LV, "local s = LootGoblinDB.vendor; return s[14047], s[9999], s[15000]", nsv)
+check("(2.16.0) after login the items in your bags are saved at the game's vendor price", r == (400, 5000, 900), r)
+# never told: the built-in data, marked, and the item goes to the loader
+LV.execute("__noLoad = true; __uncached[19933] = true")
+r = lua(LV, "local v, f = NS.vendor(19933); return v, f, NS.VQ.want[19933] == true", nsv)
+check("(2.16.0) a price the game hasn't given yet: the built-in data's, marked as such, and queued", r == (2080, "data", True), r)
+check("(2.16.0) the tooltip marks a built-in vendor price", "Vendor || 20s 80c  built-in" in tip_plain(LV, 19933), tip_plain(LV, 19933))
+r = LV.eval("LootGoblin.API.v1.GetVendorPrice('t', 19933)")
+check("(2.16.0) public API GetVendorPrice says where the price came from", r == (2080, "data"), r)
+check("(2.16.0) GetVendorPrice: nil for an item nobody knows", LV.eval("LootGoblin.API.v1.GetVendorPrice('t', 123456)") is None)
+# the loader: a few at a time, a cap on unanswered asks, resting during a full scan
+LV.execute("__t = 1000; GetTime = function() return __t end; __loads = 0; __timers = {}")
+lua(LV, "NS.VQ.ticking = nil; for i = 1, 60 do NS.wantVendor(200000 + i) end", nsv)
+lua(LV, "NS.vendorTick()", nsv)
+r = lua(LV, "local q, w = NS.vendorPending(); return __loads, w, q", nsv)
+check("(2.16.0) the loader asks the game for 8 items a tick, not all at once", r[0] == 8 and r[1] == 8 and r[2] >= 52, r)
+lua(LV, "for i = 1, 10 do NS.vendorTick() end", nsv)
+r = lua(LV, "local q, w = NS.vendorPending(); return __loads, w", nsv)
+check("(2.16.0) at most 40 wait for an answer at once", r == (40, 40), r)
+lua(LV, "NS.scan.busy = 'full'; __t = 1020; NS.vendorTick()", nsv)
+r = lua(LV, "local q, w = NS.vendorPending(); return __loads, w", nsv)
+check("(2.16.0) the loader rests while a full scan reads the auction house (timed-out items go back in the queue)", r == (40, 0), r)
+lua(LV, "NS.scan.busy = nil; NS.vendorTick()", nsv)
+check("(2.16.0) and goes on once the scan is done, retrying the unanswered", lua(LV, "return __loads", nsv) == 48)
+lua(LV, "for k = 1, 30 do __t = __t + 20; for i = 1, 20 do NS.vendorTick() end end", nsv)
+r = lua(LV, "local q, w = NS.vendorPending(); return q, w, NS.VQ.gaveUp, NS.VQ.tries[200001]", nsv)
+check("(2.16.0) an item the game never answers for is asked 3 times, then left alone", r[0] == 0 and r[1] == 0 and r[2] >= 60 and r[3] == 3, r)
+lua(LV, "NS.wantVendor(200001)", nsv)
+check("(2.16.0) and isn't queued again this session", lua(LV, "return NS.VQ.want[200001] == nil", nsv))
+# answers: the game's event saves the price, whoever asked; 'no such item' stops asking
+LV.execute("__noLoad = false; __uncached[19933] = nil; __fire('GET_ITEM_INFO_RECEIVED', 19933, true)")
+r = lua(LV, "return LootGoblinDB.vendor[19933], NS.VQ.want[19933]", nsv)
+check("(2.16.0) every vendor price the game reports is saved (11s 80c), and leaves the queue", r == (1180, None), r)
+lua(LV, "NS.wantVendor(1547); NS.VQ.ticking = nil; NS.vendorTick()", nsv)
+LV.execute("__runTimers()")
+r = lua(LV, "return LootGoblinDB.vendor[1547], NS.VQ.tries[1547], NS.VQ.nwait", nsv)
+check("(2.16.0) an item the game says doesn't exist is never asked again; the built-in data stays its price", r == (None, 3, 0), r)
+# the game's price changed: the saved one follows
+LV.execute("__items[2589][3] = 15")
+r = lua(LV, "local v, f = NS.vendor(2589); return v, f, LootGoblinDB.vendor[2589]", nsv)
+check("(2.16.0) when the game's price differs from the saved one, the saved one follows", r == (15, "game", 15), r)
+LV.execute("__items[2589][3] = 13")
+r = lua(LV, "local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == 'vendor' then return c.status, c.detail end end", nsv)
+check("(2.16.0) self-check: Vendor prices from the game passes and says how many the built-in data has wrong",
+      r[0] == "pass" and "the built-in data has wrong, e.g. " in r[1] and "never answered" in r[1], r)
+
+# a reload: the saved price is the game's, even with the item not loaded
+LR, nsr = boot('{vendor = {[19933] = 1180}, realms = {["Forever-Alliance"] = {items = {[7910] = {d = {[%d] = {9000, 9000, 3, 1, 1, 1}}}}, deals = {{id = 19933, u = 1000, q = 10, kind = "vendor", vendor = 2080, profit = 10800}}}}}' % DAY)
+LR.execute("__noLoad = true; __uncached[19933] = true")
+r = lua(LR, "return select(4, NS.item(19933)), select(6, NS.item(19933))", nsr)
+check("(2.16.0) after a reload the saved 11s 80c is used though the game hasn't loaded the item", r == (1180, "game"), r)
+plain = tip_plain(LR, 19933)
+check("(2.16.0) the tooltip shows the saved game price, unmarked", "Vendor || 11s 80c" in plain and "built-in" not in plain, plain)
+r = lua(LR, "local d = NS.realm().deals[1]; return NS.scan.confirmVendor(d), d.vendor, d.profit", nsr)
+check("(2.16.0) a saved flip is confirmed at once from the saved price, with no wait for the game", r == (True, 1180, 1800), r)
+r = lua(LR, "local p, why, parts = NS.sell.suggest(19933, false); return parts.vendor, parts.vendorFrom", nsr)
+check("(2.16.0) the Sell page's floor uses the saved game price", r == (1180, "game"), r)
+LR.execute("__noLoad = false; __loads = 0; __runTimers()")
+check("(2.16.0) a few seconds after login, items priced on this auction house without a saved price are asked for",
+      lua(LR, "return LootGoblinDB.vendor[7910], __loads > 0", nsr) == (1000, True))
+LR.execute("__loads = 0; __runTimers()")
+check("(2.16.0) items already saved aren't asked for again", lua(LR, "return __loads", nsr) == 0)
 
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")

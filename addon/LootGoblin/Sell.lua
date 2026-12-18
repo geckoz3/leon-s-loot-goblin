@@ -51,9 +51,11 @@ function SL.suggest(id, live)
   -- floor nor holds the price; the market leads
   local doubt = v and low and v > low * 3
   if doubt then v = nil end
-  local vendor = select(4, NS.item(id)) or 0
+  -- (2.16.0) the game's vendor price (saved), the built-in data's only when the game hasn't told us yet
+  local vendor, vfrom = NS.vendor(id)
+  vendor = vendor or 0
   local floor = math.max(v and math.floor(v * cfg.floorPct / 100) or 0, math.ceil(vendor / (1 - NS.P.CUT)))
-  local parts = {low = low, value = v or NS.P.value(id), vendor = vendor, floor = floor}
+  local parts = {low = low, value = v or NS.P.value(id), vendor = vendor, floor = floor, vendorFrom = vfrom}
   local p, why
   if low then
     local u = cfg.undercut
@@ -313,7 +315,7 @@ function SL.show(reprice)
   local lowTxt = r.checking and "checking..." or (live and (NS.money(live) .. "  " .. NS.C.grey .. "live|r"))
     or (r.live == false and "nobody else") or (parts.low and (NS.money(parts.low) .. "  " .. NS.C.grey .. NS.ago(it and it.seen) .. "|r")) or "not seen"
   SL.lines.low:SetText(lowTxt)
-  SL.lines.vendor:SetText(NS.money(parts.vendor))
+  SL.lines.vendor:SetText(NS.money(parts.vendor) .. NS.vendorNote(parts.vendorFrom))
   SL.lines.floor:SetText(NS.money(parts.floor))
   SL.why:SetText(why or "")
   if reprice then

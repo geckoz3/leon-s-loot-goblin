@@ -138,13 +138,143 @@ function NS.item(id)
     name = NS.V(C_Item and C_Item.GetItemNameByID, id)
   end
   if not icon then icon = NS.V(C_Item and C_Item.GetItemIconByID, id) or NS.V(GetItemIcon, id) end
+  -- (2.16.0) the vendor price: the game's (now, or saved from an earlier time), the built-in data's only when the
+  -- game has never told us (NS.vendor)
+  local from
+  vendor, from = NS.vendorOf(id, link and name, vendor)
   -- (1.3.0) the built-in data fills in what the game hasn't loaded yet
-  if (not name or not vendor or vendor == 0) and NS.db then
+  if (not name or not q) and NS.db then
     local d = NS.db.get(id)
-    if d then name = name or d.name; q = q or d.q; if not vendor or vendor == 0 then vendor = d.vendor end end
+    if d then name = name or d.name; q = q or d.q end
   end
-  return name or ("item " .. id), link, q or 1, vendor or 0, icon or 134400
+  return name or ("item " .. id), link, q or 1, vendor or 0, icon or 134400, from
 end
+
+-- ---------------------------------------------------------------- vendor prices (2.16.0)
+-- The game knows every item's vendor price (GetItemInfo's sell price), but only tells an addon once the item has
+-- loaded on this computer, and during a full scan most haven't. Every vendor price the game reports is now saved in
+-- LootGoblinDB.vendor (account-wide: an item vendors for the same on every realm), so it's known after a /reload or a
+-- relog even when the item isn't loaded, and a loader asks the game, a few items at a time, for the items whose price
+-- isn't saved yet. The built-in data (the original game's prices, some wrong on Forever: Glowing Scorpid Blood says
+-- 20s 80c, the game 11s 80c) is the last resort, and is marked as such wherever it's shown.
+--   NS.vendor(key) -> copper, "game" | "data"; or nil when neither knows
+-- A price of 0 from the game is kept: vendors won't buy that item.
+NS.VQ = {list = {}, head = 1, tail = 0, want = {}, wait = {}, tries = {}, nwait = 0, gaveUp = 0, asked = 0, got = 0,
+  BATCH = 8, EVERY = 0.25, MAXWAIT = 40, TIMEOUT = 15, TRIES = 3}
+function NS.vendorStore()
+  local db = rawget(_G, "LootGoblinDB")
+  if type(db) ~= "table" then return nil end
+  if type(db.vendor) ~= "table" then db.vendor = {} end
+  return db.vendor
+end
+local function clock() return (GetTime and GetTime()) or NS.now() end
+-- the game's vendor price for an item it has loaded now, or nil
+function NS.liveVendor(id)
+  local name, _, _, _, _, _, _, _, _, _, v = NS.V((C_Item and C_Item.GetItemInfo) or GetItemInfo, id)
+  if name and type(v) == "number" and v >= 0 then return v end
+  return nil
+end
+-- keep what the game said; it also settles the item in the loader
+function NS.saveVendor(id, v)
+  if type(id) ~= "number" or type(v) ~= "number" or v < 0 then return nil end
+  local s = NS.vendorStore()
+  if s and s[id] ~= v then s[id] = v end
+  local q = NS.VQ
+  if q.wait[id] then q.wait[id] = nil; q.nwait = q.nwait - 1; q.got = q.got + 1 end
+  q.want[id] = nil
+  return v
+end
+-- the price from what GetItemInfo already gave (name only when the game has the item), else saved, else the data
+function NS.vendorOf(id, name, live)
+  if name and type(live) == "number" and live >= 0 then return NS.saveVendor(id, live), "game" end
+  local s = NS.vendorStore()
+  local saved = s and s[id]
+  if type(saved) == "number" then return saved, "game" end
+  NS.wantVendor(id)
+  local d = NS.db and NS.db.get(id)
+  if d and d.vendor then return d.vendor, "data" end
+  return nil
+end
+function NS.vendor(key)
+  local id = NS.baseId(key)
+  if type(id) ~= "number" then return nil end
+  local v = NS.liveVendor(id)
+  if v then return NS.saveVendor(id, v), "game" end
+  return NS.vendorOf(id)
+end
+-- queue an item for the loader, unless its price is saved, it's queued, waiting, or the game never answered
+function NS.wantVendor(id)
+  id = NS.baseId(id)
+  if type(id) ~= "number" then return end
+  local q = NS.VQ
+  if q.want[id] or q.wait[id] or (q.tries[id] or 0) >= q.TRIES then return end
+  local s = NS.vendorStore()
+  if s and s[id] then return end
+  q.want[id] = true
+  q.tail = q.tail + 1
+  q.list[q.tail] = id
+  NS.vendorKick()
+end
+function NS.vendorKick()
+  local q = NS.VQ
+  if q.ticking then return end
+  q.ticking = true
+  NS.later(q.EVERY, NS.vendorTick)
+end
+-- the loader: every EVERY seconds, ask the game for up to BATCH items, with at most MAXWAIT waiting for an answer;
+-- an answer that never comes is asked again after TIMEOUT seconds, TRIES times in all. It rests while a full scan
+-- reads the auction house, so the scan never stutters.
+function NS.vendorTick()
+  local q = NS.VQ
+  q.ticking = nil
+  local now = clock()
+  for id, t in pairs(q.wait) do
+    local v = NS.liveVendor(id)
+    if v then NS.saveVendor(id, v)
+    elseif now - t > q.TIMEOUT then
+      q.wait[id] = nil; q.nwait = q.nwait - 1
+      if (q.tries[id] or 0) < q.TRIES then q.want[id] = true; q.tail = q.tail + 1; q.list[q.tail] = id
+      else q.gaveUp = q.gaveUp + 1 end
+    end
+  end
+  local busy = NS.scan and NS.scan.busy == "full"
+  if not busy then
+    local req = (C_Item and C_Item.RequestLoadItemDataByID) or nil
+    local s = NS.vendorStore() or {}
+    local n = 0
+    while n < q.BATCH and q.nwait < q.MAXWAIT and q.head <= q.tail do
+      local id = q.list[q.head]
+      q.list[q.head] = nil
+      q.head = q.head + 1
+      if q.want[id] then
+        q.want[id] = nil
+        if not s[id] then
+          local v = NS.liveVendor(id)
+          if v then NS.saveVendor(id, v)
+          else
+            q.wait[id] = now; q.nwait = q.nwait + 1
+            q.tries[id] = (q.tries[id] or 0) + 1
+            q.asked = q.asked + 1
+            if req then NS.V(req, id) end
+            n = n + 1
+          end
+        end
+      end
+    end
+  end
+  if q.head > q.tail then q.list, q.head, q.tail = {}, 1, 0 end
+  if q.nwait > 0 or q.head <= q.tail then NS.vendorKick() end
+end
+-- "  built-in" in grey after a vendor price from the built-in data, so it's never taken for the game's
+function NS.vendorNote(from) return from == "data" and (NS.C.grey .. "  built-in|r") or "" end
+-- how many are queued (not yet asked) and waiting for an answer
+function NS.vendorPending()
+  local q = NS.VQ
+  local n = 0
+  for _ in pairs(q.want) do n = n + 1 end
+  return n, q.nwait
+end
+
 -- (2.14.0) an item's item level, for gear only (armor and weapons): nil for reagents, trade goods, consumables and
 -- the rest, whose level means nothing to a buyer. itemKey (from a browse result) wins when it names a level; then the
 -- built-in data; then the game's item info for items the data doesn't know.
@@ -277,6 +407,37 @@ ev:SetScript("OnEvent", function(_, e, ...) dispatch(e, ...) end)
 NS.on("AUCTION_HOUSE_SHOW", function() NS.ahOpen = true end)
 NS.on("AUCTION_HOUSE_CLOSED", function() NS.ahOpen = false end)
 
+-- ---------------------------------------------------------------- vendor prices: events (2.16.0, see NS.vendor)
+-- every vendor price the game reports is kept, whoever asked for the item
+NS.on("GET_ITEM_INFO_RECEIVED", function(id, ok)
+  if type(id) ~= "number" then return end
+  if ok == false then
+    -- the game has no such item: stop asking
+    local q = NS.VQ
+    if q.wait[id] then q.wait[id] = nil; q.nwait = q.nwait - 1 end
+    q.want[id], q.tries[id] = nil, q.TRIES
+    return
+  end
+  local v = NS.liveVendor(id)
+  if v then NS.saveVendor(id, v) end
+end)
+-- the items in your bags (always loaded) are saved straight away; every item priced on this auction house and every
+-- deal without a saved price goes to the loader, a few seconds after login so it never slows the login down
+function NS.vendorSweep(all)
+  local slots, info = NS.api("Container", "GetContainerNumSlots"), NS.api("Container", "GetContainerItemInfo")
+  for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for slot = 1, NS.V(slots, bag) or 0 do
+      local i = NS.V(info, bag, slot)
+      if type(i) == "table" and type(i.itemID) == "number" then NS.vendor(i.itemID) end
+    end
+  end
+  if not all then return end
+  local r = NS.realm()
+  for k in pairs(r.items) do NS.wantVendor(k) end
+  for _, d in ipairs(r.deals) do NS.wantVendor(d.id) end
+end
+NS.on("AUCTION_HOUSE_SHOW", function() NS.vendorSweep(false) end)
+
 -- run fn on the next frame (or now, where the game has no timer)
 function NS.later(sec, fn)
   if C_Timer and C_Timer.After then C_Timer.After(sec or 0, fn) else fn() end
@@ -292,6 +453,7 @@ end)
 NS.on("PLAYER_LOGIN", function()
   if not NS.loaded then NS.DB(); NS.loaded = true; NS.emit("LG_LOADED") end
   NS.emit("LG_LOGIN")
+  NS.later(8, function() NS.vendorSweep(true) end)
 end)
 
 -- ---------------------------------------------------------------- slash command

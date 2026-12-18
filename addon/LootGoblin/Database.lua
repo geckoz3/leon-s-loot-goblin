@@ -144,19 +144,14 @@ UI.addPage("database", "Database", function(pf, K)
     DB.lines[x[1]] = v
   end
   -- 30 days of market prices as bars, today on the right
-  local hl = K.label(P, "Market price, last 30 days"); hl:SetPoint("TOPLEFT", 14, -176)
-  local chart = CreateFrame("Frame", nil, P)
-  chart:SetSize(PW - 28, 70); chart:SetPoint("TOPLEFT", 14, -192)
-  K.dress(chart, C.deep, 1, C.edge, 4)
-  DB.bars = {}
-  local bw = (PW - 28 - 8) / 30
-  for i = 1, 30 do
-    local b = K.tex(chart, "ARTWORK", C.line)
-    b:SetPoint("BOTTOMLEFT", 4 + (i - 1) * bw, 4)
-    b:SetSize(math.max(1, bw - 2), 1)
-    DB.bars[i] = b
-  end
-  DB.chartMax = K.text(chart, 10, C.mute); DB.chartMax:SetPoint("TOPLEFT", 6, -4)
+  local hl = K.label(P, "Last 30 days"); hl:SetPoint("TOPLEFT", 14, -176)
+  -- (2.3.0) a line chart: lowest and market price over 30 days; Chart opens it bigger on Charts
+  DB.chart = K.chart(P, PW - 28, 74)
+  DB.chart:SetPoint("TOPLEFT", 14, -192)
+  DB.chartBtn = K.button(P, "Chart", 70, 20)
+  DB.chartBtn:SetPoint("TOPRIGHT", -14, -172)
+  DB.chartBtn.tip = "This item on the Charts page: 7 to 90 days, with how many were listed."
+  DB.chartBtn:SetScript("OnClick", function() if DB.sel then NS.charts.show(DB.sel) end end)
   DB.chartNote = K.text(P, 10, C.mute); DB.chartNote:SetPoint("TOPLEFT", 14, -266); DB.chartNote:SetWidth(PW - 28)
   local dl = K.label(P, "Disenchant"); dl:SetPoint("TOPLEFT", 14, -290)
   DB.de = K.text(P, 12, C.text); DB.de:SetPoint("TOPLEFT", 14, -306); DB.de:SetWidth(PW - 28)
@@ -191,8 +186,8 @@ function DB.show()
   if not k then
     DB.name:SetText("Pick an item"); DB.sub:SetText(""); DB.icon:SetTexture(nil)
     for _, v in pairs(DB.lines) do v:SetText("") end
-    for _, b in ipairs(DB.bars) do b:Hide() end
-    DB.de:SetText(""); DB.chartMax:SetText(""); DB.chartNote:SetText("")
+    DB.chart:Plot({})
+    DB.de:SetText(""); DB.chartNote:SetText("")
     return
   end
   local _, _, _, vendor, icon = NS.item(k)
@@ -210,16 +205,14 @@ function DB.show()
   local sold, avg, expired = NS.ledger.itemStats(NS.baseId(k))
   DB.lines.sales:SetText(sold > 0 and string.format("%d sold, %s each%s", sold, NS.money(avg, true), expired > 0 and (", " .. expired .. " back") or "")
     or (expired > 0 and (expired .. " came back unsold") or "-"))
-  -- the chart
-  local it = NS.P.item(k)
-  local today, max, have = NS.day(), 0, 0
-  for a = 0, 29 do local r = it and it.d[today - a]; if r and r[1] then max = math.max(max, r[1]); have = have + 1 end end
-  for n, b in ipairs(DB.bars) do
-    local r = it and it.d[today - (30 - n)]
-    if r and r[1] and max > 0 then b:SetHeight(math.max(2, 60 * r[1] / max)); b:Show() else b:Hide() end
-  end
-  DB.chartMax:SetText(max > 0 and NS.money(max) or "")
-  DB.chartNote:SetText(have > 0 and string.format("%d of the last 30 days have a price. Highest bar: %s.", have, NS.money(max, true)) or "No scans of it yet.")
+  -- the chart: 30 days of lowest and market price
+  local m, lo, _, labels = NS.P.series(k, 30)
+  local KC = NS.kit.C
+  DB.chart:Plot({{name = "Lowest", values = lo, color = KC.line}, {name = "Market price", values = m, color = KC.gold}},
+    {fmt = function(v) return NS.money(v, true) end, labels = labels, left = labels[1], right = labels[30], empty = "No scans of it yet."})
+  local have = 0
+  for i = 1, 30 do if m[i] then have = have + 1 end end
+  DB.chartNote:SetText(have > 0 and string.format("%d of the last 30 days have a price.", have) or "")
   -- disenchanting
   local dv, parts, missing = DB.deValue(k)
   if parts then
@@ -232,4 +225,119 @@ function DB.show()
   else
     DB.de:SetText(NS.C.grey .. "Doesn't disenchant (only uncommon, rare and epic gear does).|r")
   end
+end
+
+-- ---------------------------------------------------------------- Charts (2.3.0)
+-- Chart one item, a category, the whole market, or your own gold, over 7, 14, 30 or 90 days.
+--  * An item: its lowest price and market price each day (lines) and how many were listed (bars).
+--  * A category or the whole market: a price index (100 on the first day of the range; 108 means 8% dearer) and how
+--    many of those items were listed in all (bars). Built from your scans (NS.P.index).
+--  * Your gold: sales after the cut and buys each day, from the Ledger.
+local CH = {subject = "item", days = 14, cat = "T"}
+NS.charts = CH
+CH.CATS = {{"T", "Trade goods"}, {"C", "Consumables"}, {"R", "Recipes"}, {"A", "Armor"}, {"W", "Weapons"}, {"G", "Gems"}, {"B", "Bags"}, {"M", "Other"}}
+local function catName(k) for _, c in ipairs(CH.CATS) do if c[1] == k then return c[2] end end return k end
+-- the subject's series and labels: {series}, opt
+function CH.build()
+  local C = NS.kit.C
+  local days = CH.days
+  local money = function(v) return NS.money(v, true) end
+  if CH.subject == "item" then
+    if not CH.key then return {}, {empty = "Type an item's name above and press Enter."} end
+    local m, lo, q, labels = NS.P.series(CH.key, days)
+    return {{name = "Lowest", values = lo, color = C.line}, {name = "Market price", values = m, color = C.gold},
+      {name = "Listed", values = q, color = C.mute, bar = true, fmt = function(v) return tostring(v) end}},
+      {fmt = money, labels = labels, left = labels[1], right = labels[#labels], main = 2}
+  elseif CH.subject == "gold" then
+    local inc, spent, labels = NS.ledger.daily(days)
+    return {{name = "Sales, after the cut", values = inc, color = C.green}, {name = "Bought", values = spent, color = C.red}},
+      {fmt = money, labels = labels, left = labels[1], right = labels[#labels], zero = true,
+        empty = "No sales or buys in this range yet: they come with the auction house's mail."}
+  end
+  local keep
+  if CH.subject == "cat" then
+    local k = CH.cat
+    keep = function(id) local d = DB.get(id); return d and d.kind == k end
+  end
+  local idx, listed, labels = NS.P.index(keep, days)
+  return {{name = "Price index", values = idx, color = C.line, fmt = function(v) return string.format("%.0f", v) end},
+    {name = "Listed", values = listed, color = C.mute, bar = true, fmt = function(v) return tostring(v) end}},
+    {fmt = function(v) return string.format("%.0f", v) end, labels = labels, left = labels[1], right = labels[#labels],
+      empty = "Not enough yet: an index needs 3 items with prices on 2 days or more in the range."}
+end
+-- one line under the chart: where the first price went to by the last
+function CH.summary(series, opt)
+  local s = series[opt and opt.main or 1]
+  if not s then return "" end
+  local a, b
+  for i = 1, CH.days do if s.values[i] then a = a or s.values[i]; b = s.values[i] end end
+  if not (a and b) then return "" end
+  local fm = s.fmt or function(v) return NS.money(v, true) end
+  local ch = a > 0 and math.floor((b / a - 1) * 100 + 0.5) or 0
+  return string.format("%s: %s to %s (%s%d%%) over %d days", s.name, fm(a), fm(b), ch >= 0 and "+" or "", ch, CH.days)
+end
+function CH.pick(text)
+  local rows = DB.search(text, 1)
+  CH.key = rows[1]
+  return CH.key ~= nil
+end
+local UI = NS.ui
+UI.addPage("charts", "Charts", function(pf, K)
+  local C = K.C
+  local W, H = UI.BW, UI.BH
+  local top = K.card(pf, W, 92)
+  top:SetPoint("TOPLEFT")
+  CH.subSeg = K.seg(top, {{"item", "An item"}, {"cat", "A category"}, {"market", "Whole market"}, {"gold", "Your gold"}},
+    function() return CH.subject end, function(v) CH.subject = v; UI.refresh() end, 104)
+  CH.subSeg:SetPoint("TOPLEFT", 12, -12)
+  CH.daySeg = K.seg(top, {{7, "7 days"}, {14, "14 days"}, {30, "30 days"}, {90, "90 days"}},
+    function() return CH.days end, function(v) CH.days = v; UI.refresh() end, 66)
+  CH.daySeg:SetPoint("TOPRIGHT", -12, -12)
+  -- the item box (An item)
+  local holder = CreateFrame("Frame", nil, top)
+  holder:SetSize(300, 26); holder:SetPoint("TOPLEFT", 12, -52)
+  K.dress(holder, C.deep, 1, C.edge, 8)
+  local e = CreateFrame("EditBox", nil, holder)
+  e:SetPoint("TOPLEFT", 10, -2); e:SetPoint("BOTTOMRIGHT", -10, 2)
+  e:SetFont(K.FONT, 13, ""); e:SetAutoFocus(false)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self)
+    self:ClearFocus()
+    if not CH.pick(self:GetText()) then NS.say("no item has that in its name") end
+    UI.refresh()
+  end)
+  CH.box, CH.itemHolder = e, holder
+  CH.itemName = K.text(top, 13, C.text, K.BOLD); CH.itemName:SetPoint("LEFT", holder, "RIGHT", 12, 0); CH.itemName:SetWidth(W - 340)
+  -- the categories (A category)
+  CH.catSeg = K.seg(top, CH.CATS, function() return CH.cat end, function(v) CH.cat = v; UI.refresh() end, 92)
+  CH.catSeg:SetPoint("TOPLEFT", 12, -52)
+  CH.note = K.text(top, 11, C.mute); CH.note:SetPoint("TOPLEFT", 14, -58); CH.note:SetWidth(W - 28)
+  -- the chart
+  local card = K.card(pf, W, H - 102)
+  card:SetPoint("TOPLEFT", 0, -102)
+  CH.title = K.text(card, 14, C.line, K.BOLD); CH.title:SetPoint("TOPLEFT", 14, -12)
+  CH.sum = K.text(card, 11, C.mute); CH.sum:SetPoint("TOPLEFT", 14, -32); CH.sum:SetWidth(W - 28)
+  CH.chart = K.chart(card, W - 28, H - 102 - 64)
+  CH.chart:SetPoint("TOPLEFT", 14, -50)
+end, function() CH.refresh() end, "database")
+function CH.refresh()
+  if not CH.chart then return end
+  CH.subSeg:Sync(); CH.daySeg:Sync(); CH.catSeg:Sync()
+  local s = CH.subject
+  CH.itemHolder:SetShown(s == "item"); CH.itemName:SetShown(s == "item")
+  CH.catSeg:SetShown(s == "cat")
+  CH.note:SetShown(s == "market" or s == "gold")
+  CH.note:SetText(s == "market" and "Every item you've scanned: their prices against their usual, 100 on the first day of the range."
+    or "Your sales after the cut and your buys, each day, from the Ledger.")
+  CH.itemName:SetText(CH.key and UI.nameOf(CH.key) or "")
+  CH.title:SetText(s == "item" and (CH.key and (NS.item(CH.key)) or "An item")
+    or s == "cat" and ("Price index: " .. catName(CH.cat)) or s == "market" and "Price index: whole market" or "Your gold")
+  local series, opt = CH.build()
+  CH.chart:Plot(series, opt)
+  CH.sum:SetText(CH.summary(series, opt))
+end
+-- the Database card's item goes to Charts with one click
+function CH.show(key)
+  CH.subject, CH.key = "item", key
+  UI.open("charts")
 end

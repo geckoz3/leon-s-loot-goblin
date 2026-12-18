@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.3.0 (2026-12-18)
+- **Charts** (new page, under Database): prices over 7, 14, 30 or 90 days. Rest the mouse on a day for its numbers.
+  - **An item:** type its name and press Enter. Its lowest and market price each day show as lines, and how many
+    were listed as bars underneath.
+  - **A category** (Trade goods, Consumables, Recipes, Armor, Weapons, Gems, Bags, Other) or **Whole market:** a
+    price index, every item's price against its usual, 100 on the first day of the range. 108 means that market is 8%
+    dearer; how many were listed shows as bars.
+  - **Your gold:** sales after the cut and buys each day, from the Ledger.
+  - Under the chart, where the line went: "Lowest: 12s 92c to 11s 88c (-8%) over 14 days".
+- **Database:** the item card's chart is now lines (lowest and market price, 30 days, numbers on mouse-over), with a
+  **Chart** button that opens the item on Charts.
+- **Overview > Movers:** each item shows its last 14 days as small bars.
+- **Prices are kept 90 days** (was 30), for the longer charts.
+
 ## 2.2.1 (2026-12-18)
 - **Guide, reorganized:** topics down the left (Getting started first, then Window and scans, then every page in the
   sidebar's order); pick one and its features show on the right, each name with its full description underneath

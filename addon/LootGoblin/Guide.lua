@@ -30,7 +30,7 @@ NS.GUIDE = {
   }},
   {"Overview", "The state of this auction house.", {
     {"This auction house", "Your realm and faction, how many items have a price, and when you last scanned."},
-    {"Movers", "Items whose market price moved most: the last 3 days against the 11 before."},
+    {"Movers", "Items whose market price moved most: the last 3 days against the 11 before, with 14 days as small bars."},
     {"Last 7 days", "Sales after the cut, buys, deposits and what came back unsold, from the Ledger."},
   }},
   {"Deals", "Bargains from your last full scan.", {
@@ -61,6 +61,12 @@ NS.GUIDE = {
     {"Price history", "Bars for each of the last 30 days' market price, today on the right."},
     {"Disenchant", "What it turns into, the chance of each, and what that's worth at your prices."},
     {"Built-in data", "Names, levels, qualities and vendor prices of 33,000 items, known before any scan."},
+  }},
+  {"Charts", "Prices over time, from your scans.", {
+    {"An item", "Type a name, press Enter: its lowest and market price each day as lines, how many were listed as bars. The Database's Chart button opens one here."},
+    {"A category, Whole market", "A price index: every item's price against its usual, 100 on the range's first day. 108 means 8% dearer."},
+    {"Your gold", "Sales after the cut and buys each day, from the Ledger."},
+    {"Range and numbers", "7, 14, 30 or 90 days (prices are kept 90 days). Rest the mouse on a day for its numbers."},
   }},
   {"Tooltips", "Prices on every item tooltip.", {
     {"Goblin value", "What the item lists for: each day's lowest normal price (bargains under half the usual set aside, yours left out), the middle of the last 14 days. One day of scans: that day's price."},

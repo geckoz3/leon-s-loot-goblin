@@ -158,6 +158,24 @@ function L.sum(days)
   s.net = s.income - s.spent
   return s
 end
+-- (2.3.0) the last `days` days, oldest first: sales after the cut and buys each day (nil on days with neither)
+function L.daily(days)
+  local ds, labels = NS.P.days(days)
+  local at = {}
+  for i, d in ipairs(ds) do at[d] = i end
+  local income, spent = {}, {}
+  for _, r in ipairs(NS.realm().ledger) do
+    local i = at[NS.day(r.t)]
+    if i then
+      if r.kind == "sold" then income[i] = (income[i] or 0) + r.total - r.fee
+      elseif r.kind == "bought" then spent[i] = (spent[i] or 0) + r.total end
+    end
+  end
+  for i = 1, #ds do
+    if income[i] or spent[i] then income[i], spent[i] = income[i] or 0, spent[i] or 0 end
+  end
+  return income, spent, labels
+end
 -- your history with one item: how many sold and their average price each, how many came back unsold
 function L.itemStats(id)
   local sold, total, expired = 0, 0, 0

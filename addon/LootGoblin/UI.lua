@@ -345,7 +345,8 @@ UI.addPage("overview", "Overview", function(pf, K)
   local mv = UI.section(pf, K, 0, -142, half, UI.BH - 142, "Movers", "The last 3 days against the 11 before.")
   UI.movers = K.list(mv, half - 20, UI.BH - 142 - 62, {
     {"", 26, function(r) return r[1] end, icon = true},
-    {"Item", half - 186, function(r) return nameOf(r[1]) end},
+    {"Item", half - 246, function(r) return nameOf(r[1]) end},
+    {"", 60, function(r) return (NS.P.series(r[1], 14)) end, spark = true, n = 14},
     {"Value", 80, function(r) return NS.money(r[3]) end, right = true},
     {"Trend", 54, function(r) return pct(r[2]) end, right = true},
   })

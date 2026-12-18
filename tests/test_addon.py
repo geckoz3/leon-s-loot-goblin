@@ -25,7 +25,7 @@ DAY = 1797000000 // 86400  # the mock's GetServerTime, in days
 # a Runecloth history: two days at 1g, so its Goblin value is 1g before any scan
 SAVED = """{marketLowest = true, realms = {["Forever-Alliance"] = {items = {
   [14047] = {d = {[%d] = {10000, 9800, 500, 30, 1, 1}, [%d] = {10000, 9900, 480, 28, 1, 1}, [%d] = {7000, 6000, 400, 20, 1, 1}}},
-}}}}""" % (DAY - 1, DAY - 2, DAY - 40)
+}}}}""" % (DAY - 1, DAY - 2, DAY - 100)
 
 
 def boot(saved=SAVED):
@@ -69,16 +69,16 @@ check("CHANGELOG's top section is the TOC's version", top and top.group(1) == to
 
 L, ns = boot()
 check("window builds at login", ns.uiError is None, ns.uiError)
-check("old days are pruned at login (40 days back)", lua(L, "return NS.P.item(14047).d[%d] == nil" % (DAY - 40), ns))
+check("days past 90 are pruned at login (100 days back)", lua(L, "return NS.P.item(14047).d[%d] == nil" % (DAY - 100), ns))
 res = lua(L, '''local out = {}
 for _, k in ipairs(NS.ui.order) do local ok, e = pcall(NS.ui.open, k); if not ok or NS.ui.pages[k].failed then
   table.insert(out, k .. ": " .. tostring(e or NS.ui.pages[k].failed)) end end
-for _, c in ipairs({"", "", "deals", "sell", "auctions", "ledger", "database", "db", "settings", "guide", "overview", "help", "reset", "price 14047", "scan", "quick", "bogus"}) do
+for _, c in ipairs({"", "", "deals", "sell", "auctions", "ledger", "database", "db", "charts", "settings", "guide", "overview", "help", "reset", "price 14047", "scan", "quick", "bogus"}) do
   local ok, e = pcall(SlashCmdList.LOOTGOBLIN, c); if not ok then table.insert(out, "/goblin " .. c .. ": " .. tostring(e)) end end
 return table.concat(out, "; ")''', ns)
 check("every page opens and every slash command runs", res == "", res)
 check("sidebar order", list(lua(L, "return NS.ui.order", ns).values()) ==
-      ["browse", "overview", "deals", "sell", "auctions", "ledger", "database", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
+      ["browse", "overview", "deals", "sell", "auctions", "ledger", "database", "charts", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
 check("scanning away from the auction house says why", "open the auction house first" in chat(L), chat(L)[-300:])
 check("no errors in chat after login and every page", "error" not in chat(L).lower() and ns.lastError is None, ns.lastError)
 
@@ -247,7 +247,7 @@ check("Database search finds built-in items by part of the name, case ignored", 
 lua(L, "NS.db.select(914)", ns)
 txt = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", lua(L, "return NS.db.de:GetText()", ns))
 check("Database card: disenchant results and worth", "Worth about 89s" in txt and "Soul Dust" in txt, txt)
-check("Database card: the price history has today's bar", lua(L, "return NS.db.bars[30].shown", ns))
+check("Database card: the 30-day chart has today's price as a dot", lua(L, "local f = NS.db.chart; return f.n == 30 and (f.used.dot or 0) >= 1", ns), lua(L, "return NS.db.chart.n, NS.db.chart.used.dot", ns))
 lua(L, "NS.db.box:SetText('zzzz nothing'); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
 check("Database search with no match is empty", lua(L, "return #NS.db.rows", ns) == 0)
 lua(L, "NS.db.box:SetText(''); NS.db.box.scripts.OnTextChanged(NS.db.box)", ns)
@@ -324,10 +324,46 @@ L.execute("__fire('AUCTION_HOUSE_CLOSED')"); lua(L, "NS.cfg().ahMode = 'off'", n
 check("Settings Off: Loot Goblin stays closed", lua(L, "return NS.ui.frame:IsShown()", ns) is False)
 L.execute("__fire('AUCTION_HOUSE_CLOSED')"); lua(L, "NS.cfg().ahMode = nil", ns); L.execute("__fire('AUCTION_HOUSE_SHOW')")
 
+# ---------------------------------------------------------------- (2.3.0) charts
+lua(L, """
+local r = NS.realm().items
+local today = NS.day()
+-- three trade goods priced on 5 days, rising 10% a day after the first; the index starts at 100
+for _, id in ipairs({4306, 2589, 2592}) do
+  NS.realm().items[id] = NS.realm().items[id] or {d = {}}
+  for i = 0, 4 do NS.realm().items[id].d[today - 4 + i] = {1000 * (1 + 0.1 * i), 900, 10 + i, 2, 1, 1} end
+end
+""", ns)
+check("History is kept 90 days", lua(L, "return NS.P.KEEP", ns) == 90)
+m = lua(L, "local m, lo, q, lab = NS.P.series(4306, 7); return m[7], m[3], m[1], q[7], #lab", ns)
+check("An item's series: today's price on the right, nil on days with no scan, 7 labels", m == (1400, 1000, None, 14, 7), m)
+idx = lua(L, "local i, l = NS.P.index(function(id) local d = NS.db.get(id); return d and d.kind == 'T' end, 7); return i[3], i[7], l[7]", ns)
+check("A category's price index starts at 100 and follows its items (+40%)", idx[0] and abs(idx[0] - 100) < 0.01 and abs(idx[1] - 140) < 0.01 and idx[2] >= 42, idx)
+lua(L, "NS.charts.show(4306)", ns)
+check("Database's Chart button opens the item on Charts", lua(L, "return NS.ui.current == 'charts' and NS.charts.subject == 'item' and NS.charts.key == 4306", ns))
+check("Charts: an item draws two lines and listed bars", lua(L, "local f = NS.charts.chart; return (f.used.line or 0) >= 4 and (f.used.bar or 0) == 5 and (f.used.hit or 0) == 14", ns), lua(L, "local f = NS.charts.chart; return f.used.line, f.used.bar, f.used.hit", ns))
+s = lua(L, "return NS.charts.sum:GetText()", ns)
+check("Charts: the line under the chart says where the price went", s.startswith("Market price") and "+40%" in s and "over 14 days" in s, s)
+lua(L, "NS.charts.chart.pool.hit[14].scripts.OnEnter(NS.charts.chart.pool.hit[14])", ns)
+check("Charts: resting on a day shows its numbers", lua(L, "return NS.charts.chart.mark.shown", ns))
+lua(L, "NS.charts.box:SetText('silk cloth'); NS.charts.box.scripts.OnEnterPressed(NS.charts.box)", ns)
+check("Charts: typing a name and Enter picks the item", lua(L, "return NS.charts.key", ns) == 4306)
+lua(L, "NS.charts.subject = 'cat'; NS.charts.cat = 'T'; NS.ui.refresh()", ns)
+check("Charts: a category's title and index line", "Trade goods" in lua(L, "return NS.charts.title:GetText()", ns) and "+40%" in lua(L, "return NS.charts.sum:GetText()", ns), lua(L, "return NS.charts.title:GetText(), NS.charts.sum:GetText()", ns))
+lua(L, "NS.charts.subject = 'market'; NS.charts.days = 90; NS.ui.refresh()", ns)
+check("Charts: the whole market over 90 days", lua(L, "return NS.charts.chart.n == 90 and (NS.charts.chart.used.dot or 0) >= 5", ns))
+lua(L, "NS.charts.subject = 'gold'; NS.charts.days = 30; NS.ui.refresh()", ns)
+g = lua(L, "local inc, sp = NS.ledger.daily(30); local a, b = 0, 0; for i = 1, 30 do a = a + (inc[i] or 0); b = b + (sp[i] or 0) end; return a, b", ns)
+check("Charts: your gold, from the Ledger (sales after the cut, buys)", g[0] >= 0 and g[1] >= 0 and lua(L, "return NS.charts.title:GetText()", ns) == "Your gold", g)
+lua(L, "NS.charts.subject = 'item'; NS.charts.days = 14; NS.ui.open('overview')", ns)
+check("Overview: Movers rows have a sparkline", lua(L, "local r = NS.ui.movers.rows[1]; return r and r.cells and r.cells[2] and r.cells[2].Set ~= nil", ns))
+
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)
 fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
 check("self-check passes at the auction house", run[0] == 0 and fails == "", fails)
+ch = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'charts' then return c.status, c.detail end end", ns)
+check("self-check: charts says how they're drawn and how far history goes", ch[0] == "pass" and "drawn with lines" in ch[1] and "market index" in ch[1], ch)
 L.execute("__fire('AUCTION_HOUSE_CLOSED')")
 check("closing the auction house closes the window it opened", lua(L, "return not NS.ui.frame:IsShown() and not NS.ui.docked", ns))
 bad = lua(L, '''local out = {}

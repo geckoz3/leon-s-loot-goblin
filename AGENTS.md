@@ -14,19 +14,20 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   `Sell.lua`, `Database.lua`, `Tooltip.lua`, `Guide.lua`, `SelfCheck.lua`. Files share one namespace table (`NS`).
 - `Data.lua` (`NS.DATA`): built by `tools/build_data.py` from wow-classic-items (MIT) and `tools/disenchant.json`
   (ours). Never edit it by hand: change the tool or the JSON and rebuild. Items are packed strings read on demand.
-- `Database.lua` (`NS.db`): the item data (`DB.get`), search, disenchanting (`DB.deRule`, `DB.deValue`) and the
-  Database page.
+- `Database.lua` (`NS.db`): the item data (`DB.get`), search, disenchanting (`DB.deRule`, `DB.deValue`), the
+  Database page, and the Charts page (`NS.charts`: an item, a category, the whole market or your gold).
 - `Core.lua`: saved data (`LootGoblinDB`: `cfg`, and `realms[realm-faction]` with `items`, `deals`, `ledger`, `seen`),
   one event frame (`NS.on(event, fn)`; our own messages start `LG_` and go through `NS.emit`), safe calls (`NS.V`,
   `NS.api`), money and time helpers, `/goblin`.
 - `Prices.lua` (`NS.P`): one record per item per day (`P.add` from scans, `P.saw` from a live search), the day's
   market price (`P.market`), the **Goblin value** (`P.value`, weighted median of 14 days), trend, movers, pruning to
-  30 days, and the public API `LootGoblin.API.v1` (GetPrice, GetLowest, GetInfo) for other addons, Leon's Academy first.
+  90 days, chart series (`P.series` for one item, `P.index` for a price index over many), and the public API `LootGoblin.API.v1` (GetPrice, GetLowest, GetInfo) for other addons, Leon's Academy first.
 - `Scan.lua` (`NS.scan`): Full scan (`C_AuctionHouse.ReplicateItems`, read in chunks over frames), Quick scan (empty
   browse search, page by page), one item's live listings (`S.search`), deal rules (`S.dealOf`), and `NS.findInAH`.
 - `Ledger.lua` (`NS.ledger`): auction house mail (invoices, expired and cancelled subjects), posts and cancels made
   here, sums and per-item stats.
-- `Kit.lua`: the Soft Slate skin (`NS.skin`) and widgets (`NS.kit`: card, button, seg, toggle, bar, icon, list),
+- `Kit.lua`: the Soft Slate skin (`NS.skin`) and widgets (`NS.kit`: card, button, seg, toggle, bar, icon, list,
+  chart, spark),
   ported from Leon's Academy's `UI.lua`, and the themes (`NS.THEMES`, the same 20; Undermine first, the default).
 - `UI.lua` (`NS.ui`): the window, header, status line, sidebar, the takeover (`UI.mode` "own" or "beside",
   `UI.hideGameAH`/`UI.showGameAH`, `UI.closeAH`), and the Overview, Deals, Ledger, Guide and Settings pages. Pages
@@ -58,6 +59,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
 - Media corner sizes are 4, 8 and 12 only (`SK.snap`); a test fails on any other picture. Square edges
   (`cfg.edges`, `SK.square`) draw flat fills and `SK.lines` outlines instead: anything new must look right in both.
 - Leon's Academy reads prices through `LootGoblin.API.v1`: keep its three calls' names and answers, or version a v2.
+- **A chart's series has holes** (days without a scan are nil), so `#` can't give its length: pass the day count
+  (`opt.labels` or `opt.n`) and loop to it.
 - Lua 5.1 limits: 200 locals and 60 upvalues per function. Keep state in tables (`UI.*`, `SL.*`), not new locals.
 - Never write to another addon's frames or saved data, and don't name other addons in the addon's own screens.
 - Prices are ours: the repo keeps no other tool's numbers or data, and the addon sends nothing anywhere.

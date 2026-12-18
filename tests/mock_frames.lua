@@ -22,6 +22,10 @@ function Obj:RegisterEvent(e) self.events = self.events or {}; self.events[e] = 
 local fonts = {}
 _G.__fonts = fonts
 function Obj:CreateFontString() local t = setmetatable({}, Obj); rawset(t, "_p", self); table.insert(fonts, t); return t end
+-- (2.3.0) lines for charts: their two ends are kept
+function Obj:CreateLine() local t = setmetatable({}, Obj); rawset(t, "_p", self); return t end
+function Obj:SetStartPoint(p, x, y) rawset(self, "_a", {x, y}) end
+function Obj:SetEndPoint(p, x, y) rawset(self, "_b", {x, y}) end
 function Obj:GetParent() return rawget(self, "_p") end
 function Obj:SetParent(p) rawset(self, "_p", p) end
 function Obj:SetPoint(p, rel, rp, x, y)

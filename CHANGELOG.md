@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0 (2026-12-18)
+- **Max** on Sell, beside How many: sets it to every one of the item in your bags.
+- **Rules removed:** the Fixed price, Never under and Forget buttons are gone from Sell, with `/goblin rules`. Rules
+  you had saved (like Glowing Scorpid Blood's) are dropped, so every item is priced by your Settings again.
+
 ## 2.0.3 (2026-12-18)
 - **Fixed: Ledger icons.** Sales, buys and returned auctions from the mail showed a question mark: the mail gives the
   item's name, and the game only knows names of items it has loaded. The built-in item data now fills in the item, so

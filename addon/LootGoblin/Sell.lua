@@ -39,22 +39,9 @@ function SL.round(p)
   if NS.cfg().roundSilver then p = math.max(100, math.floor(p / 100) * 100) end
   return math.max(1, p)
 end
--- (1.5.0) Per-item rules (realm.rules[key]), saved from the Sell panel for this auction house:
---  * fixed: always post at this price each, whatever the market does;
---  * min: post as usual, but never under this price each (it raises the floor);
--- and either way the rule's duration, when it has one.
-function SL.rule(key) return key ~= nil and NS.realm().rules[key] or nil end
-function SL.setRule(key, mode, price, dur)
-  if key == nil then return end
-  if not mode then NS.realm().rules[key] = nil else NS.realm().rules[key] = {mode = mode, price = price, dur = dur} end
-end
 -- returns price each, why (a short reason for the page), and the parts {low, value, vendor, floor}
 function SL.suggest(id, live)
   local cfg = NS.cfg()
-  local rule = SL.rule(id)
-  if rule and rule.mode == "fixed" and rule.price then
-    return SL.round(rule.price), "your rule: always " .. NS.money(rule.price, true), {value = NS.P.value(id), low = live or nil, vendor = select(4, NS.item(id)) or 0, floor = rule.price}
-  end
   local v = NS.P.value(id)
   local it = NS.P.item(id)
   -- live: the lowest other seller now (false: nobody else is selling); nil: use the last scan
@@ -66,7 +53,6 @@ function SL.suggest(id, live)
   if doubt then v = nil end
   local vendor = select(4, NS.item(id)) or 0
   local floor = math.max(v and math.floor(v * cfg.floorPct / 100) or 0, math.ceil(vendor / (1 - NS.P.CUT)))
-  if rule and rule.mode == "min" and rule.price then floor = math.max(floor, rule.price) end
   local parts = {low = low, value = v or NS.P.value(id), vendor = vendor, floor = floor}
   local p, why
   if low then
@@ -77,8 +63,7 @@ function SL.suggest(id, live)
     elseif u == "silver" then p = low - 100
     else p = low - 1 end
     why = doubt and "under the lowest (the Goblin value is far above the market, so it's ignored)" or "under the lowest"
-    if p < floor and rule and rule.mode == "min" then p, why = floor, "your rule: never under " .. NS.money(rule.price, true)
-    elseif p < floor then
+    if p < floor then
       -- (2.0.2) at your floor, not up at the Goblin value: as close to the market as your floor allows
       p, why = floor, "the lowest is under your floor: at your floor"
     end
@@ -134,8 +119,7 @@ function SL.isCommodity(loc)
 end
 -- the deposit for posting qty of row for the chosen duration, or nil
 function SL.deposit(row, qty)
-  local rule = SL.rule(row.key)
-  local dur, loc = (rule and rule.dur) or NS.cfg().duration, SL.loc(row.bag, row.slot)
+  local dur, loc = NS.cfg().duration, SL.loc(row.bag, row.slot)
   if not loc then return nil end
   if SL.isCommodity(loc) then return NS.V(AH("CalculateCommodityDeposit"), row.id, dur, qty) end
   return NS.V(AH("CalculateItemDeposit"), loc, dur, qty)
@@ -147,8 +131,7 @@ function SL.post(row, qty, unit)
   local loc = SL.loc(row.bag, row.slot)
   local valid = AH("IsSellItemValid")
   if not loc or (valid and not NS.V(valid, loc, false)) then return false, "that item isn't in your bags any more, or the auction house won't take it" end
-  local rule = SL.rule(row.key)
-  local dur = (rule and rule.dur) or NS.cfg().duration
+  local dur = NS.cfg().duration
   NS.ledger.pending = {id = row.id, name = (NS.item(row.id)), q = qty, unit = unit, deposit = SL.deposit(row, qty)}
   local ok, err
   if SL.isCommodity(loc) then ok, err = pcall(AH("PostCommodity"), loc, dur, qty, unit)
@@ -221,7 +204,7 @@ UI.addPage("sell", "Sell", function(pf, K)
     {"", 26, function(r) return r.id end, icon = true},
     {"In your bags", LW - 236, function(r) return UI.nameOf(r.key) end},
     {"Qty", 40, function(r) return tostring(r.count) end, right = true},
-    {"Posts at", 84, function(r) return (r.price and NS.money(r.price) or (NS.C.grey .. "-|r")) .. (SL.rule(r.key) and (NS.C.brand .. "*|r") or "") end, right = true},
+    {"Posts at", 84, function(r) return r.price and NS.money(r.price) or (NS.C.grey .. "-|r") end, right = true},
     {"Value", 84, function(r) return NS.money(r.v) end, right = true},
   }, 22, function(r) SL.select(r) end)
   SL.list:SetPoint("TOPLEFT")
@@ -253,9 +236,13 @@ UI.addPage("sell", "Sell", function(pf, K)
   SL.qtyBox = box("How many", -264, 90)
   SL.priceBox:SetScript("OnTextChanged", function(_, user) if user then SL.dep() end end)
   SL.qtyBox:SetScript("OnTextChanged", function(_, user) if user then SL.dep() end end)
-  SL.durSeg = K.seg(P, {{1, "12 h"}, {2, "24 h"}, {3, "48 h"}}, function() local r = SL.sel and SL.rule(SL.sel.key); return (r and r.dur) or NS.cfg().duration end,
-    function(v) local r = SL.sel and SL.rule(SL.sel.key); if r then r.dur = v else NS.cfg().duration = v end; SL.dep() end, 56)
-  SL.durSeg:SetPoint("TOPLEFT", 120, -278)
+  -- (2.1.0) Max: everything of it in your bags
+  SL.maxBtn = K.button(P, "Max", 50, 26)
+  SL.maxBtn:SetPoint("TOPLEFT", 110, -278)
+  SL.maxBtn.tip = "Post every one you have."
+  SL.maxBtn:SetScript("OnClick", function() if SL.sel then SL.qtyBox:SetText(tostring(SL.sel.count)); SL.dep() end end)
+  SL.durSeg = K.seg(P, {{1, "12 h"}, {2, "24 h"}, {3, "48 h"}}, function() return NS.cfg().duration end, function(v) NS.cfg().duration = v; SL.dep() end, 50)
+  SL.durSeg:SetPoint("TOPLEFT", 168, -278)
   SL.depText = K.text(P, 11, C.mute); SL.depText:SetPoint("TOPLEFT", 14, -314); SL.depText:SetWidth(PW - 28)
   SL.postBtn = K.button(P, "Post", PW - 28, 34, true)
   SL.postBtn:SetPoint("TOPLEFT", 14, -338)
@@ -267,22 +254,6 @@ UI.addPage("sell", "Sell", function(pf, K)
   end)
   local hint = K.text(P, 10, C.mute); hint:SetPoint("TOPLEFT", 14, -380); hint:SetWidth(PW - 28); hint:SetWordWrap(true)
   hint:SetText("Prices: type 12g 34s, 250s or 3.5 (gold). Undercut, floor and duration live in Settings.")
-  -- (1.5.0) a rule for this item: the price in the box, always (Fixed) or as the least (Never under); Forget clears it
-  local rl = K.label(P, "Rule for this item"); rl:SetPoint("TOPLEFT", 14, -410)
-  SL.ruleText = K.text(P, 11, C.mute); SL.ruleText:SetPoint("TOPLEFT", 14, -426); SL.ruleText:SetWidth(PW - 28)
-  local bw = math.floor((PW - 28 - 12) / 3)
-  local function ruleBtn(txt, i, tip, fn)
-    local b = K.button(P, txt, bw, 26); b:SetPoint("TOPLEFT", 14 + (i - 1) * (bw + 6), -446); b.tip = tip
-    b:SetScript("OnClick", function() if SL.sel then fn(SL.sel); SL.refresh() end end)
-    return b
-  end
-  SL.ruleFixed = ruleBtn("Fixed price", 1, "Always post this item at the price in the box, whatever the market does.", function(r)
-    local p = NS.parseMoney(SL.priceBox:GetText()); if not p then NS.say("type a price first"); return end
-    SL.setRule(r.key, "fixed", p, NS.cfg().duration); NS.say("rule saved: " .. (NS.item(r.key)) .. " always at " .. NS.money(p, true)) end)
-  SL.ruleMin = ruleBtn("Never under", 2, "Post as usual, but never under the price in the box.", function(r)
-    local p = NS.parseMoney(SL.priceBox:GetText()); if not p then NS.say("type a price first"); return end
-    SL.setRule(r.key, "min", p, NS.cfg().duration); NS.say("rule saved: " .. (NS.item(r.key)) .. " never under " .. NS.money(p, true)) end)
-  SL.ruleForget = ruleBtn("Forget", 3, "Back to your Settings for this item.", function(r) SL.setRule(r.key, nil) end)
 end, function() SL.refresh() end, "deals")
 function SL.refresh()
   if not SL.list then return end
@@ -347,9 +318,6 @@ function SL.show(reprice)
     SL.qtyBox:SetText(tostring(r.count))
   end
   SL.durSeg:Sync()
-  local rule = SL.rule(r.key)
-  SL.ruleText:SetText(rule and ((rule.mode == "fixed" and "Always " or "Never under ") .. NS.money(rule.price) .. ", " .. ({"12 h", "24 h", "48 h"})[rule.dur or NS.cfg().duration]) or "None: your Settings decide.")
-  SL.ruleForget:SetUsable(rule ~= nil, "no rule for this item")
   SL.dep()
 end
 function SL.dep()

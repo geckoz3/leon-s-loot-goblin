@@ -29,7 +29,6 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Built-in data**: the item database shipped in `Data.lua` (names, levels, qualities, kinds, vendor prices,
   disenchant table). Never auction prices.
 - **Buy / Confirm**: the two clicks of a purchase from Deals: Buy checks the price now, Confirm spends it.
-- **Rule**: a per-item posting rule on Sell: **Fixed price** (always this) or **Never under** (this is the floor).
 - **Edges**: Rounded or Square, the whole window's corners (Settings > Look).
 - **Take over**: Loot Goblin is the auction house window (the game's is hidden). **Beside it**: the game's window with
   Loot Goblin docked on its right. **Game window**: the header button that switches between them.

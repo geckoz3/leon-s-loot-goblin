@@ -36,8 +36,8 @@ NS.GUIDE = {
     {"Posts at", "1 copper under the lowest other seller, never under your floor (then at your floor). A Goblin value over 3 times the market is ignored."},
     {"Live check", "Picking an item looks up its listings now, so the price isn't from an old scan."},
     {"Post", "Posts it and picks the next item: click Post down the list to sell your bags."},
+    {"Max", "Sets How many to every one of it in your bags."},
     {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},
-    {"Rules", "Fixed price posts an item at the price in the box, always; Never under makes it its floor. Both keep the duration. Forget clears it. A * marks items with one. /goblin rules lists them."},
   }},
   {"My auctions", "Your auctions and who undercut them.", {
     {"Undercut", "Another seller asks less than you at your last scan."},

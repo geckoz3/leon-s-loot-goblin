@@ -196,7 +196,7 @@ function NS.realm()
   if type(r.deals) ~= "table" then r.deals = {} end
   if type(r.ledger) ~= "table" then r.ledger = {} end
   if type(r.seen) ~= "table" then r.seen = {} end
-  if type(r.rules) ~= "table" then r.rules = {} end
+  r.rules = nil -- (2.1.0) per-item rules are gone; any saved ones are dropped
   r.lastFull, r.lastScan = r.lastFull or 0, r.lastScan or 0
   return r
 end
@@ -255,7 +255,6 @@ NS.HELP = {
   {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"},
   {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
   {"price <item>", "an item's prices in chat (shift-click it in)"},
-  {"rules", "list your per-item posting rules"},
   {"selftest", "run the self-check, then /reload to save it"},
   {"reset", "put the window back in the middle"},
 }
@@ -276,13 +275,6 @@ function NS.slash(msg)
     local i = NS.P.info(id)
     NS.say(string.format("%s: Goblin value %s, lowest %s (%s), %d listed", select(2, NS.item(id)) or NS.item(id),
       NS.money(i.value), NS.money(i.lo), NS.ago(i.seen), i.q or 0))
-  elseif cmd == "rules" then
-    local n = 0
-    for key, r in pairs(NS.realm().rules) do
-      n = n + 1
-      NS.say(string.format("%s: %s %s", (NS.item(key)), r.mode == "fixed" and "always" or "never under", NS.money(r.price)))
-    end
-    if n == 0 then NS.say("no rules yet: save one from the Sell page") end
   elseif cmd == "selftest" then if NS.selfCheck and NS.selfCheck.run then NS.selfCheck.run() end
   elseif cmd == "reset" then
     NS.cfg().pos = nil

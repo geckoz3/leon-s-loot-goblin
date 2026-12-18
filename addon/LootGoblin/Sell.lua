@@ -320,6 +320,53 @@ function SL.show(reprice)
   SL.durSeg:Sync()
   SL.dep()
 end
+-- (2.5.0) right-click an item in your bags at the auction house: it opens on Sell, with its price checked now.
+-- The game routes that right-click through C_Container.UseContainerItem (the hidden game window may also take it with
+-- AuctionHouseFrame:SetPostItem); we hook both after the game's code. Items that can't be sold (bound, a Hearthstone
+-- being used) are left alone.
+function SL.fromBag(bag, slot)
+  if not (NS.ahOpen and UI.frame and UI.frame:IsShown()) then return false end
+  if type(bag) ~= "number" or type(slot) ~= "number" then return false end
+  local now = (GetTime and GetTime()) or NS.now()
+  if SL.lastBag == bag and SL.lastSlot == slot and SL.bagAt and now - SL.bagAt < 0.3 then return false end
+  SL.lastBag, SL.lastSlot, SL.bagAt = bag, slot, now
+  local i = NS.V(C_("GetContainerItemInfo"), bag, slot)
+  if type(i) ~= "table" or not i.itemID then return false end
+  local key = NS.keyOf(i.hyperlink) or i.itemID
+  if UI.current ~= "sell" then UI.show("sell") else SL.refresh() end
+  for _, r in ipairs(SL.rows or {}) do
+    if r.key == key then
+      if SL.sel ~= r then SL.select(r) end
+      if SL.list.ScrollTo then SL.list:ScrollTo(r) end
+      return true
+    end
+  end
+  return false
+end
+function SL.hookBags()
+  if SL.bagHooks or not hooksecurefunc then return end
+  SL.bagHooks = {}
+  local CC = rawget(_G, "C_Container")
+  if type(CC) == "table" and type(CC.UseContainerItem) == "function" then
+    pcall(hooksecurefunc, CC, "UseContainerItem", function(bag, slot) SL.fromBag(bag, slot) end)
+    table.insert(SL.bagHooks, "C_Container.UseContainerItem")
+  elseif type(rawget(_G, "UseContainerItem")) == "function" then
+    pcall(hooksecurefunc, "UseContainerItem", function(bag, slot) SL.fromBag(bag, slot) end)
+    table.insert(SL.bagHooks, "UseContainerItem")
+  end
+end
+-- the game's window gets its post-item hook once it exists (it loads with the auction house)
+function SL.hookPostItem()
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if SL.postHooked or not (hooksecurefunc and ah and type(ah.SetPostItem) == "function") then return end
+  SL.postHooked = true
+  pcall(hooksecurefunc, ah, "SetPostItem", function(_, loc)
+    if loc and loc.GetBagAndSlot then local ok, bag, slot = pcall(loc.GetBagAndSlot, loc); if ok then SL.fromBag(bag, slot) end end
+  end)
+  table.insert(SL.bagHooks or {}, "AuctionHouseFrame:SetPostItem")
+end
+NS.on("PLAYER_LOGIN", function() SL.hookBags() end)
+NS.on("AUCTION_HOUSE_SHOW", function() SL.hookBags(); SL.hookPostItem() end)
 function SL.dep()
   local r = SL.sel
   if not (r and SL.depText) then return end

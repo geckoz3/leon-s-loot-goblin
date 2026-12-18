@@ -10,7 +10,7 @@ NS.GUIDE = {
   {"Getting started", "Five steps from your first auction house visit to your first sale.", {
     {"1. Open the auction house", "Talk to an auctioneer. Loot Goblin opens in place of the game's window, on Browse. Game window in the header brings the game's back."},
     {"2. Full scan", "Click Full scan (top right). It reads every auction and prices every item; the game allows one every 15 minutes. Prices settle over a few days of scans."},
-    {"3. Sell your bags", "Open Sell, pick an item: it checks the price now and fills in 1 copper under the lowest seller. Max posts all of it. Post, then the next item."},
+    {"3. Sell your bags", "Right-click an item in your bags (or open Sell and pick one): it checks the price now and fills in 1 copper under the lowest seller. Max posts all of it. Post, then the next item."},
     {"4. Buy bargains", "Deals lists listings well under their price after a full scan. Browse searches anything. Buy shows the total, Confirm spends it."},
     {"5. Count your gold", "Open your mailbox after sales: the Ledger records them, and the Overview adds up your last 7 days."},
   }},
@@ -46,6 +46,7 @@ NS.GUIDE = {
     {"Live check", "Picking an item looks up its listings now, so the price isn't from an old scan."},
     {"Post", "Posts it and picks the next item: click Post down the list to sell your bags."},
     {"Max", "Sets How many to every one of it in your bags."},
+    {"Right-click", "At the auction house, right-click an item in your bags: Sell opens with it picked and its price checked."},
     {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},
   }},
   {"My auctions", "Your auctions and who undercut them.", {

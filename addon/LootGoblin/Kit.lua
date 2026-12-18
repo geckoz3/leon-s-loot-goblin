@@ -828,6 +828,17 @@ function NS.makeKit()
       self.empty:SetText(#self.data == 0 and (self.emptyText or "") or "")
       self.more:SetText(#self.data > self.n and string.format("%d-%d of %d  (scroll)", self.off + 1, math.min(#self.data, self.off + self.n), #self.data) or "")
     end
+    -- (2.5.0) scroll so a row shows
+    function L:ScrollTo(row)
+      for i, r in ipairs(self.data) do
+        if r == row then
+          if i <= self.off then self.off = i - 1
+          elseif i > self.off + self.n then self.off = i - self.n end
+          self:Draw()
+          return true
+        end
+      end
+    end
     return L
   end
 

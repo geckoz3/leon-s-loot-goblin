@@ -130,6 +130,12 @@ add("link", "Shift-click an item into a search", function()
   if not h or #h == 0 then return "fail", "the game has neither ChatEdit_InsertLink nor ChatFrameUtil.InsertLink to hook" end
   return "pass", "listening through " .. table.concat(h, " and ")
 end)
+add("rightclick", "Right-click a bag item to sell it", function()
+  need(NS.sell and NS.sell.fromBag, "no right-click selling in this build")
+  local h = NS.sell.bagHooks
+  if not h or #h == 0 then return "fail", "the game has no UseContainerItem to hook" end
+  return "pass", "listening through " .. table.concat(h, " and ")
+end)
 add("takeover", "Taking over the auction house window", function()
   need(NS.ui and NS.ui.hideGameAH, "no takeover in this build")
   need(NS.ahOpen, "open the auction house, then run the self-check again")

@@ -187,6 +187,8 @@ __bags = {[0] = {
 C_Container = {
   GetContainerNumSlots = function(bag) return __bags[bag] and 4 or 0 end,
   GetContainerItemInfo = function(bag, slot) local s = __bags[bag] and __bags[bag][slot]; return s end,
+  -- (2.5.0) a right-click on a bag item
+  UseContainerItem = function(bag, slot) __used = {bag, slot} end,
 }
 
 -- ---------------------------------------------------------------- mail

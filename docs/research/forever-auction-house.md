@@ -17,7 +17,8 @@ the self-check, a screenshot or a source settles something. Last checked 2026-12
 | Full scan | `C_AuctionHouse.ReplicateItems` works and allows one scan every 15 minutes, like retail | self-check "api" warns; Full scan greys out with "use Quick scan" |
 | Replicate rows | `GetReplicateItemInfo(index)` counts from 0 and returns retail's 18 values (count 3rd, buyout 10th, owner 14th, itemID 17th) | Full scan finds 0 items or nonsense prices |
 | Commodities | stackable trade goods are commodities (`PostCommodity`, unit price); gear is items (`PostItem`, buyout per item) | Post errors in chat, or posts at the wrong price |
-| Whole silver | commodity prices must be whole silver, as on retail | posts refused with copper prices: keep **Prices in whole silver** on |
+| Whole silver | **settled 2026-12-18 (screenshot):** Forever's auction house lists copper prices (11s 88c): no whole-silver rule. Default undercut is 1 copper | - |
+| Replicate quantities | **seen 2026-12-18:** some stackable goods come out of the full scan priced per stack with quantity 1 (Stormwind Brie at 5g instead of 12s). Each full scan is now checked against a quick scan; the self-check "scanrows" line reports the raw count field | self-check "scanrows" warns that every sampled listing reports 1 |
 | Cut | 5% of the sale | Ledger's cut differs from 5% of the price |
 | Factions | each faction has its own auction house (data is kept per realm and faction) | the same prices under both factions |
 | Buying | commodities: `StartCommoditiesPurchase`, then `COMMODITY_PRICE_UPDATED`, then `ConfirmCommoditiesPurchase` on a click; items: `PlaceBid(auctionID, buyout)` on a click, then `AUCTION_HOUSE_PURCHASE_COMPLETED` | Buy stays on Checking..., or Confirm errors in chat |

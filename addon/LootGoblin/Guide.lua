@@ -9,7 +9,7 @@ NS.GUIDE = {
   {"The window", "Is the auction house when you open one, or opens anywhere with /goblin.", {
     {"Take over", "Opening the auction house opens Loot Goblin in place of the game's window, on Browse. Closing it closes the auction house."},
     {"Game window", "In the header at the auction house: the game's own window back, with Loot Goblin beside it. Take over switches back."},
-    {"Full scan", "Every auction at once, about once every 15 minutes (the game's limit). Sets market prices and finds deals."},
+    {"Full scan", "Every auction at once, about once every 15 minutes (the game's limit). Sets market prices and finds deals, then checks stackable goods' prices each with a quick scan."},
     {"Quick scan", "The lowest price of everything listed. Any time; fills in days a full scan hasn't."},
     {"Status line", "What the scanner is doing, the bar while it reads, and when the next full scan is allowed."},
     {"Move it", "Drag the header. /goblin reset puts it back in the middle. Escape closes it."},
@@ -33,7 +33,7 @@ NS.GUIDE = {
     {"Find", "Searches for the item on Browse (or in the game's Buy tab, when Loot Goblin sits beside it)."},
   }},
   {"Sell", "Post what's in your bags at the right price.", {
-    {"Posts at", "One step under the lowest other seller, never under your floor; waits at full value when the market is under it."},
+    {"Posts at", "1 copper under the lowest other seller, never under your floor; waits at full value when the market is under it. A Goblin value over 3 times the market is ignored."},
     {"Live check", "Picking an item looks up its listings now, so the price isn't from an old scan."},
     {"Post", "Posts it and picks the next item: click Post down the list to sell your bags."},
     {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},

@@ -32,7 +32,7 @@ local function me() return NS.V(UnitName, "player") end
 function S.status()
   local r = NS.realm()
   if S.busy then
-    local what = S.busy == "full" and "Full scan" or "Quick scan"
+    local what = S.busy == "full" and "Full scan" or S.reconciling and "Checking stack prices" or "Quick scan"
     if S.total > 0 then return string.format("%s: %d of %d", what, S.done, S.total), S.done / S.total end
     return what .. ": waiting for the auction house", 0
   end
@@ -105,7 +105,7 @@ function S.readReplicate()
   local info = AH("GetReplicateItemInfo")
   local self = me()
   local by, deals = {}, {}
-  S.vc, S.dv = {}, {} -- vendor prices and disenchant values, looked up once per item per scan
+  S.vc, S.dv, S.sample = {}, {}, {} -- vendor prices and disenchant values, looked up once per item per scan
   progress(0, num)
   local i = 0
   local function step()
@@ -114,7 +114,12 @@ function S.readReplicate()
       -- name, texture, count, quality, usable, level, levelType, minBid, minIncrement, buyout, bidAmount, highBidder,
       -- bidder, owner, ownerFull, saleStatus, itemID, hasAllInfo (index counts from 0)
       local _, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, id = NS.V(info, i)
+      local rawCount = count
       count = (type(count) == "number" and count > 0) and count or 1
+      -- (2.0.1) keep a sample of what the game reports for stackable goods, for the self-check
+      if type(id) == "number" and S.stackOf(id) > 1 and #S.sample < 40 then
+        table.insert(S.sample, {NS.V(info, i)})
+      end
       if type(id) == "number" and type(buyout) == "number" and buyout > 0 then
         local unit = math.floor(buyout / count + 0.5)
         local key, link = id, nil
@@ -129,6 +134,7 @@ function S.readReplicate()
           if not b then b = {list = {}, lo = nil, q = 0, n = 0, link = k == key and link or nil}; by[k] = b end
           table.insert(b.list, {unit, count})
           b.q, b.n = b.q + count, b.n + 1
+          if rawCount == 1 or rawCount == nil or rawCount == 0 then b.ones = (b.ones or 0) + 1 end
           if not mine and (not b.lo or unit < b.lo) then b.lo = unit end
         end
         if not mine then
@@ -144,11 +150,70 @@ function S.readReplicate()
   step()
 end
 -- write a scan into the day records and keep the best deals (by profit, 300 at most)
+-- how many an item stacks to (1 for gear), from the game
+function S.stackOf(id)
+  local s = S.stacks[id]
+  if s == nil then
+    local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    s = select(8, NS.V(gi, id))
+    s = type(s) == "number" and s or 1
+    S.stacks[id] = s
+  end
+  return s
+end
+S.stacks = {}
+-- (2.0.1) Some stackable goods come out of the full scan with every listing at a quantity of 1, though they're
+-- stacks: the price read is then a whole stack's, not one's (Stormwind Brie came out at 5g instead of 12s). Those
+-- items are suspects; a quick scan right after the full scan reads each one's true lowest price each, and a suspect
+-- whose full-scan lowest is over twice that gets today's price from the quick scan instead.
+function S.reconcile(by)
+  local fixed, today = 0, NS.day()
+  for id, lo in pairs(S.suspects or {}) do
+    local b = by[id]
+    if b and b.lo and lo > b.lo * 2 then
+      local it = NS.P.item(id, true)
+      local r = it.d[today] or {}
+      r[1], r[2], r[3], r[5], r[6] = b.lo, b.lo, b.q, 1, nil
+      it.d[today], it.lo, it.q, it.seen = r, b.lo, b.q, NS.now()
+      NS.P.cache[id] = nil
+      local deals = NS.realm().deals
+      for k = #deals, 1, -1 do if deals[k].id == id then table.remove(deals, k) end end
+      fixed = fixed + 1
+    end
+  end
+  S.suspects = nil
+  NS.realm().fixedAt, NS.realm().fixed = NS.now(), fixed
+  return fixed
+end
 function S.store(by, deals, full)
   local t, n = NS.now(), 0
+  if not full and S.reconciling then
+    S.reconciling = nil
+    local fixed = S.reconcile(by)
+    S.busy, S.done, S.total = nil, 0, 0
+    NS.emit("LG_SCAN_DONE", "checked", fixed)
+    NS.emit("LG_PRICES")
+    return
+  end
+  local suspects = {}
   for id, b in pairs(by) do
     NS.P.add(id, full and NS.P.market(b.list) or nil, b.lo, b.q, b.n, full, t, b.link)
+    if full and b.lo and type(id) == "number" and b.ones == b.n and S.stackOf(id) > 1 then suspects[id] = b.lo end
     n = n + 1
+  end
+  if full then
+    local d = NS.realm()
+    if type(LootGoblinCheckDB) ~= "table" then LootGoblinCheckDB = {} end
+    LootGoblinCheckDB.replicateSample = S.sample
+    if next(suspects) then
+      S.suspects = suspects
+      -- the quick scan that checks them, as soon as this one is done (no 15-minute wait for a quick scan)
+      NS.later(0.5, function()
+        if S.suspects and NS.ahOpen and not S.busy then S.reconciling = true; S.quick() end
+      end)
+    end
+    d.suspects = 0
+    for _ in pairs(suspects) do d.suspects = d.suspects + 1 end
   end
   if full then
     table.sort(deals, function(a, b) return a.profit > b.profit end)
@@ -175,7 +240,7 @@ function S.canQuick()
 end
 function S.quick()
   local ok, why = S.canQuick()
-  if not ok then return false, why end
+  if not ok then S.reconciling = nil; return false, why end
   S.busy, S.done, S.total = "quick", 0, 0
   progress(0, 0)
   NS.V(AH("SendBrowseQuery"), {searchString = "", sorts = priceSort(), filters = {}, itemClassFilters = {}})

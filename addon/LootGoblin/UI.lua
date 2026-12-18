@@ -282,6 +282,7 @@ for _, e in ipairs({"LG_SCAN_PROGRESS", "LG_SCAN_DONE", "LG_LEDGER", "LG_SEARCH"
 NS.on("LG_SCAN_DONE", function(kind, n)
   if kind == "full" then NS.say(string.format("full scan done: %d items priced, %d deals.", n or 0, #NS.realm().deals))
   elseif kind == "quick" then NS.say(string.format("quick scan done: %d items.", n or 0))
+  elseif kind == "checked" then NS.say(string.format("stack prices checked: %d %s priced by the stack corrected to each.", n or 0, n == 1 and "item" or "items"))
   elseif kind == "stopped" then NS.say("scan stopped: the auction house closed.") end
 end)
 -- item names arrive a moment after first asked for: redraw then, once a second at most
@@ -509,7 +510,7 @@ UI.addPage("settings", "Settings", function(pf, K)
     y = y - (note and 62 or 48)
   end
   local function seg(opts, key, w) return K.seg(pf, opts, function() return cfg()[key] end, function(v) cfg()[key] = v; UI.refresh() end, w) end
-  row(sell, "Undercut", seg({{"silver", "1 silver"}, {"pct1", "1%"}, {"pct5", "5%"}, {"match", "Match"}}, "undercut", 76), "How far under the lowest other seller a post goes.")
+  row(sell, "Undercut", seg({{"copper", "1 copper"}, {"silver", "1 silver"}, {"pct1", "1%"}, {"pct5", "5%"}, {"match", "Match"}}, "undercut", 62), "How far under the lowest other seller a post goes.")
   row(sell, "Floor", seg({{60, "60%"}, {70, "70%"}, {80, "80%"}, {90, "90%"}}, "floorPct", 60), "Never under this share of Goblin value: under it, posts wait at full value.")
   row(sell, "Deal line", seg({{50, "50%"}, {60, "60%"}, {70, "70%"}, {80, "80%"}}, "dealPct", 60), "A listing at or under this share of Goblin value is a deal (from the next full scan).")
   row(sell, "Duration", seg({{1, "12 h"}, {2, "24 h"}, {3, "48 h"}}, "duration", 60))

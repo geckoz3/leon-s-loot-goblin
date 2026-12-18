@@ -118,6 +118,18 @@ add("takeover", "Taking over the auction house window", function()
   end
   return "pass", "mode: " .. tostring(NS.ui.mode or "off")
 end)
+add("scanrows", "Full scan quantities for stackable goods", function()
+  local s = LootGoblinCheckDB and LootGoblinCheckDB.replicateSample
+  need(type(s) == "table" and #s > 0, "run a full scan first, then the self-check")
+  local ones = 0
+  for _, r in ipairs(s) do if r[3] == 1 then ones = ones + 1 end end
+  local ex = s[1]
+  local detail = string.format("%d of %d sampled listings of stackable goods report a quantity of 1; first: count %s, buyout %s, item %s",
+    ones, #s, tostring(ex[3]), tostring(ex[10]), tostring(ex[17]))
+  local r = NS.realm()
+  if r.fixed then detail = detail .. string.format("; last check corrected %d items", r.fixed) end
+  return (ones == #s) and "warn" or "pass", detail
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

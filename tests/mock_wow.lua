@@ -104,7 +104,14 @@ C_Item = {
     return id, "Armor", "Misc", it and it[5] or ""
   end,
   GetItemIconByID = function() return 132903 end,
-  RequestLoadItemDataByID = function(id) if not __noLoad then __uncached[id] = nil end end,
+  -- (2.16.0) the game answers a load with GET_ITEM_INFO_RECEIVED(itemID, success) a moment later (success false: no
+  -- such item); __loads counts the requests
+  RequestLoadItemDataByID = function(id)
+    __loads = (__loads or 0) + 1
+    if __noLoad then return end
+    __uncached[id] = nil
+    C_Timer.After(0, function() __fire("GET_ITEM_INFO_RECEIVED", id, __items[id] ~= nil) end)
+  end,
 }
 TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) __tipHook = fn end}
 

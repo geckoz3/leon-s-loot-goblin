@@ -472,6 +472,9 @@ end
 --   sales, fromSales, rough, stale}
 -- (2.13.0) LootGoblin.API.v1.GetSellPrice(caller, itemID) -> Goblin worth, or nil (the same as GetPrice)
 -- (2.13.0) LootGoblin.API.v1.GetBuyPrice(caller, itemID) -> Snatch at (your deal line of Goblin worth), or nil
+-- (2.16.0) LootGoblin.API.v1.GetVendorPrice(caller, itemID) -> what a vendor pays in copper and where it came from:
+--   "game" (the game's own price, now or saved from an earlier time) or "data" (the built-in data, used only until the
+--   game has told us); nil when neither knows. 0 from the game means vendors won't buy it.
 -- (1.2.0) an item link with a random suffix gets that variant's price, or every variant's when it has none of its own
 local function idArg(x)
   local k = NS.keyOf(x)
@@ -495,4 +498,11 @@ LootGoblin.API.v1 = {
   end,
   GetSellPrice = function(_, item) local id = idArg(item); return id and (P.value(id)) or nil end,
   GetBuyPrice = function(_, item) local id = idArg(item); return id and P.buy(id) or nil end,
+  GetVendorPrice = function(_, item)
+    local id = NS.baseId(NS.keyOf(item))
+    if not id then return nil end
+    local v, from = NS.vendor(id)
+    if v == nil then return nil end
+    return v, from
+  end,
 }

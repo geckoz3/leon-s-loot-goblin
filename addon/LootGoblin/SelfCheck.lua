@@ -233,6 +233,43 @@ add("ilvl", "Item levels for gear", function()
   if gear == 0 then return "pass", "built-in levels work; search Browse for gear (Armor) and run the self-check again to see what the game's results carry" end
   return "pass", string.format("%d of %d gear results on Browse name their item level (the rest come from the built-in data)", named, gear)
 end)
+-- (2.16.0) vendor prices saved from the game: how many, how many the built-in data has wrong, the loader's queue, and
+-- a check that what's saved for the items in your bags is what the game says now
+add("vendor", "Vendor prices from the game", function()
+  need(NS.vendor and NS.VQ and NS.vendorStore, "no saved vendor prices in this build")
+  local s = NS.vendorStore() or {}
+  local n, diff, zero, ex = 0, 0, 0, nil
+  for id, v in pairs(s) do
+    n = n + 1
+    if v == 0 then zero = zero + 1 end
+    local d = NS.db and NS.db.get(id)
+    if d and d.vendor and d.vendor ~= v then
+      diff = diff + 1
+      if not ex then ex = string.format("%s: game %s, built-in %s", d.name or ("item " .. id), NS.money(v, true), NS.money(d.vendor, true)) end
+    end
+  end
+  local queued, waiting = NS.vendorPending()
+  local slots, info = NS.api("Container", "GetContainerNumSlots"), NS.api("Container", "GetContainerItemInfo")
+  local bagN, bad = 0, nil
+  for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for slot = 1, NS.V(slots, bag) or 0 do
+      local i = NS.V(info, bag, slot)
+      local id = type(i) == "table" and i.itemID
+      local live = type(id) == "number" and NS.liveVendor(id)
+      if live then
+        NS.vendor(id)
+        bagN = bagN + 1
+        if s[id] ~= live and not bad then bad = string.format("item %d: saved %s, the game says %s", id, tostring(s[id]), tostring(live)) end
+      end
+    end
+  end
+  local q = NS.VQ
+  local detail = string.format("%d saved (%d the built-in data has wrong%s; %d vendors won't buy); %d queued, %d waiting, %d asked, %d answered, %d never answered; %d bag items checked",
+    n, diff, ex and (", e.g. " .. ex) or "", zero, queued, waiting, q.asked, q.got, q.gaveUp, bagN)
+  if bad then return "fail", "saved price differs from the game's: " .. bad .. ". " .. detail end
+  if n == 0 then return "warn", "nothing saved yet: open your bags or run a scan, then the self-check again. " .. detail end
+  return "pass", detail
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

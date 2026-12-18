@@ -15,7 +15,8 @@ function T.lines(id, count)
   local any = key ~= id
   local i = NS.P.info(key)
   local out = {}
-  local vendor = select(4, NS.item(id)) or 0
+  local vendor, vfrom = NS.vendor(id)
+  vendor = vendor or 0
   -- (2.15.0) two prices: Snatch at (a buy that resells at a good profit) and Goblin worth (what it really sells for)
   if cfg.value and i.sell then
     local tag = any and " (any suffix)" or ""
@@ -30,7 +31,8 @@ function T.lines(id, count)
     table.insert(out, {"Listed", (i.n and (i.n .. (i.n == 1 and " auction, " or " auctions, ")) or "") .. i.q .. " in all"})
   end
   if cfg.trend and i.trend then table.insert(out, {"Trend", NS.ui.pct(i.trend) .. NS.C.grey .. " this week|r"}) end
-  if cfg.vendor and vendor > 0 then table.insert(out, {"Vendor", NS.money(vendor)}) end
+  -- (2.16.0) the game's vendor price; the built-in data's, marked, only until the game has told us
+  if cfg.vendor and vendor > 0 then table.insert(out, {"Vendor", NS.money(vendor) .. NS.vendorNote(vfrom)}) end
   if cfg.disenchant and NS.db then
     local dv = NS.db.deValue(NS.baseId(id))
     if dv then table.insert(out, {"Disenchant", NS.money(dv)}) end

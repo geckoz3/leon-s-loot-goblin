@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.16.0 (2026-12-18)
+- **Vendor prices come from the game, and are saved.** The game knows every item's vendor price, but only tells an
+  addon once the item has loaded on your computer. During a full scan most items haven't, so Loot Goblin fell back on
+  its built-in item data, which is wrong for some items on Forever (Glowing Scorpid Blood: 20s 80c in the data, 11s 80c
+  in the game). Now:
+  - **Every vendor price the game reports is saved**, for every item it tells us about, whoever asked for it. Saved
+    prices last through a reload or a relog and count for every character and realm, so an item is priced right even
+    when the game hasn't loaded it this session.
+  - **Loot Goblin asks the game for the rest in the background:** every item a full or quick scan sees, every item you
+    look at, every item priced on this auction house and every saved deal (a few seconds after login). It asks 8 at a
+    time, 4 times a second, with no more than 40 waiting for an answer, and rests while a full scan reads the auction
+    house, so nothing stutters. An item the game doesn't answer for is asked 3 times, then left alone until the next
+    session.
+  - **The items in your bags** are saved the moment you log in and each time you open the auction house.
+  - If the game's price ever changes, the saved one follows the next time the game shows it.
+- **Built-in vendor prices are marked.** Where a vendor price still comes from the built-in data (the game hasn't
+  given it yet), it says **built-in** in grey after the price: on tooltips (Vendor line), on the Database's item card,
+  and on the Sell page's **A vendor pays** line. With no mark, it's the game's own price.
+- **Vendor flips are confirmed at once** from a saved game price: a flip on an item the game hasn't loaded no longer
+  waits to be shown. Items the game has never priced still wait, hidden, as in 2.13.1, and a vendor flip is never
+  shown on the built-in data's price. With saved prices, wrong built-in prices no longer make false flip candidates at
+  all.
+- **Your floor on Sell** uses the game's vendor price, so a wrong built-in price can't push your floor too high.
+- **For Leon's Academy:** a new `GetVendorPrice` call in Loot Goblin's API gives an item's vendor price and whether it
+  came from the game or the built-in data. The existing calls are unchanged.
+- **Self-check:** a new "Vendor prices from the game" line: how many prices are saved, how many the built-in data has
+  wrong (with an example), how many are waiting to load, and a check that what's saved for the items in your bags is
+  what the game says now.
+
 ## 2.15.0 (2026-12-18)
 - **Goblin worth and Snatch at, in place of Sell at and Buy at.** The two prices from 2.13.0 get names that fit a loot
   goblin, and the buy price now says what you asked for: a buy you can resell at a good profit.

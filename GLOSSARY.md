@@ -31,6 +31,9 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Buy / Confirm**: the two clicks of a purchase from Deals: Buy checks the price now, Confirm spends it.
 - **Rule**: a per-item posting rule on Sell: **Fixed price** (always this) or **Never under** (this is the floor).
 - **Edges**: Rounded or Square, the whole window's corners (Settings > Look).
+- **Take over**: Loot Goblin is the auction house window (the game's is hidden). **Beside it**: the game's window with
+  Loot Goblin docked on its right. **Game window**: the header button that switches between them.
+- **Browse**: Loot Goblin's Buy tab: search, results, an item's **listings**, buying.
 - **Ledger**: your auction house history on this realm: Sold, Bought, Posted, Cancelled, Expired.
 - **Auction house** (in code `realm`): a realm and faction, `Realm-Faction`. Each has its own prices and ledger.
 - **Soft Slate**: the look from Leon's Academy 3.0: rounded slate cards, Inter, the theme's colour through the slate.

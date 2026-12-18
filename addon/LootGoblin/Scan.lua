@@ -224,11 +224,11 @@ function S.search(key, cb)
   NS.V(AH("SendSearchQuery"), key, priceSort(), true)
   return true
 end
-local function answer(id, read)
+local function answer(id, read, commodity)
   local p = S.pending[id]
   if not p then return end
   S.pending[id] = nil
-  local out = {lowest = nil, mine = nil, q = 0, n = 0, rows = {}}
+  local out = {lowest = nil, mine = nil, q = 0, n = 0, rows = {}, commodity = commodity}
   for _, r in ipairs(read(p.key)) do
     table.insert(out.rows, r)
     out.q, out.n = out.q + (r.q or 1), out.n + 1
@@ -252,7 +252,7 @@ NS.on("COMMODITY_SEARCH_RESULTS_UPDATED", function(id)
       end
     end
     return rows
-  end)
+  end, true)
 end)
 NS.on("ITEM_SEARCH_RESULTS_UPDATED", function(key)
   local id = type(key) == "table" and key.itemID
@@ -277,6 +277,11 @@ end)
 function NS.findInAH(name)
   local f = rawget(_G, "AuctionHouseFrame")
   if not (NS.ahOpen and f) then return false, "open the auction house first" end
+  -- (2.0.0) when Loot Goblin is the auction house, Browse searches for it
+  if NS.ui and NS.ui.mode == "own" and NS.browse then
+    NS.ui.open("browse")
+    return NS.browse.search(name)
+  end
   local mode = rawget(_G, "AuctionHouseFrameDisplayMode")
   if mode and mode.Buy and f.SetDisplayMode then pcall(f.SetDisplayMode, f, mode.Buy) end
   local bar = f.SearchBar
@@ -296,7 +301,8 @@ end
 -- Cancel, or picking another deal drops it. The purchase reaches the Ledger with the auction house's mail.
 local B = {}
 NS.buy = B
-function B.isCommodity(id)
+function B.isCommodity(id, d)
+  if d and d.commodity ~= nil then return d.commodity end
   local gi = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local stack = select(8, NS.V(gi, NS.baseId(id)))
   return type(stack) == "number" and stack > 1
@@ -314,7 +320,13 @@ function B.start(d)
   if not d then return false, "pick a deal first" end
   if B.state then B.reset() end
   local id = NS.baseId(d.id)
-  if B.isCommodity(d.id) then
+  if d.auctionID and d.buyout then
+    -- (2.0.0) an auction picked on Browse: its listing is live already, so the first click goes straight to Confirm
+    B.state = {deal = d, kind = "item", step = "confirm", id = id, q = d.q or 1, auctionID = d.auctionID, unit = d.u, total = d.buyout}
+    NS.emit("LG_BUY")
+    return true
+  end
+  if B.isCommodity(d.id, d) then
     if not AH("StartCommoditiesPurchase") then return false, "this client can't buy from here" end
     B.state = {deal = d, kind = "commodity", step = "check", id = id, q = d.q}
     NS.V(AH("StartCommoditiesPurchase"), id, d.q)
@@ -368,6 +380,7 @@ local function bought()
   B.state = nil
   NS.say(string.format("bought %d %s for %s.", st.q, (NS.item(st.id)), NS.money(st.total)))
   NS.emit("LG_BUY")
+  NS.emit("LG_BOUGHT", st.deal)
 end
 NS.on("COMMODITY_PURCHASE_SUCCEEDED", function() if B.state and B.state.kind == "commodity" then bought() end end)
 NS.on("COMMODITY_PURCHASE_FAILED", function() if B.state and B.state.kind == "commodity" then B.reset("the purchase failed: someone may have bought them first") end end)

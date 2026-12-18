@@ -22,6 +22,8 @@ the self-check, a screenshot or a source settles something. Last checked 2026-12
 | Factions | each faction has its own auction house (data is kept per realm and faction) | the same prices under both factions |
 | Buying | commodities: `StartCommoditiesPurchase`, then `COMMODITY_PRICE_UPDATED`, then `ConfirmCommoditiesPurchase` on a click; items: `PlaceBid(auctionID, buyout)` on a click, then `AUCTION_HOUSE_PURCHASE_COMPLETED` | Buy stays on Checking..., or Confirm errors in chat |
 | Commodity or not | an item that stacks above 1 is a commodity | Buy on stackable goods says it can't find one listed |
+| Taking over | `AuctionHouseFrame` keeps working shrunk to scale 0.001, invisible and off screen; `HideUIPanel` on it closes the auction house | the auction house closes when Loot Goblin opens, or the game's window shows through: self-check "takeover" |
+| Browse | `SendBrowseQuery` with a search string and `itemClassFilters = {{classID = n}}` (classic item class ids) | a category returns nothing or the wrong things |
 | Owned auctions | `OwnedAuctionInfo.buyoutAmount` is per item for both kinds | My auctions shows a stack's price as each |
 | Mail | invoices from `GetInboxInvoiceInfo` ("seller", "buyer"); subjects from `AUCTION_EXPIRED_MAIL_SUBJECT` and `AUCTION_REMOVED_MAIL_SUBJECT` | Ledger stays empty after opening the mailbox |
 | Disenchanting | Forever keeps the original game's disenchant results (`tools/disenchant.json`): dust, essences and shards by quality and item level | a disenchant shows other results than the Database page says |

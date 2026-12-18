@@ -28,8 +28,10 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   here, sums and per-item stats.
 - `Kit.lua`: the Soft Slate skin (`NS.skin`) and widgets (`NS.kit`: card, button, seg, toggle, bar, icon, list),
   ported from Leon's Academy's `UI.lua`, and the themes (`NS.THEMES`, the same 20; Undermine first, the default).
-- `UI.lua` (`NS.ui`): the window, header, status line, sidebar, and the Overview, Deals, Ledger, Guide and Settings
-  pages. Pages register with `UI.addPage(key, name, build, refresh, after)`; `Sell.lua` adds Sell and My auctions.
+- `UI.lua` (`NS.ui`): the window, header, status line, sidebar, the takeover (`UI.mode` "own" or "beside",
+  `UI.hideGameAH`/`UI.showGameAH`, `UI.closeAH`), and the Overview, Deals, Ledger, Guide and Settings pages. Pages
+  register with `UI.addPage(key, name, build, refresh, after)` (`after = "first"` for the top); `Sell.lua` adds Browse
+  (`NS.browse`), Sell and My auctions.
 - `Sell.lua` (`NS.sell`): bag items, the posting price (`SL.suggest`), per-item rules (`SL.rule`, `realm.rules`),
   posting, your auctions and cancelling.
 - `Tooltip.lua` (`NS.tip`): the tooltip lines. `Guide.lua`: `NS.GUIDE`. `SelfCheck.lua`: `/goblin selftest`.
@@ -44,6 +46,10 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
 - **Buying is two clicks** (`NS.buy`, Scan.lua): Buy asks the price now (`StartCommoditiesPurchase` for stackable
   goods, a live search for gear), Confirm spends it (`ConfirmCommoditiesPurchase` / `PlaceBid`). Never buy on one
   click from a scan's price: scans go stale, and the player sees the total before gold leaves.
+- **The takeover hides the game's window, never closes it:** the auction house only works while `AuctionHouseFrame`
+  is open, so taking over shrinks it (scale 0.001), makes it invisible and moves it off screen, and `UI.showGameAH`
+  puts every point, scale and alpha back before the auction house closes or on Game window. Closing ours closes the
+  auction house through `HideUIPanel(AuctionHouseFrame)`.
 - **Price keys** (`NS.keyOf`): a number for most items, `"id:suffix"` for random-suffix gear (also counted under the
   plain id). Anything that reads or writes prices takes a key, never `itemID` alone; `NS.item` and `NS.baseId` accept keys.
 - **The full scan is allowed once every 15 minutes** (`S.FULL_WAIT`). The button greys out with the countdown.

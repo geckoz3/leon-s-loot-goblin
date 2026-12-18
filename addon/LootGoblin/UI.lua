@@ -5,14 +5,15 @@
 -- Built once at login, inside pcall: a failure is kept in NS.uiError and said in chat, and the rest keeps working.
 local _, NS = ...
 NS = NS or {}
-local UI = {pages = {}, order = {}, W = 900, H = 580, SIDE = 168, HEAD = 56}
+local UI = {pages = {}, order = {}, W = 1000, H = 620, SIDE = 168, HEAD = 56}
 NS.ui = UI
 
 -- pages register here: key, sidebar name, build(frame, kit), refresh(); Sell.lua adds its two the same way
 function UI.addPage(key, name, build, refresh, after)
   UI.pages[key] = {key = key, name = name, build = build, refresh = refresh}
   local at = #UI.order + 1
-  if after then for i, k in ipairs(UI.order) do if k == after then at = i + 1 end end end
+  if after == "first" then at = 1
+  elseif after then for i, k in ipairs(UI.order) do if k == after then at = i + 1 end end end
   table.insert(UI.order, at, key)
 end
 
@@ -22,7 +23,7 @@ function UI.place()
   if not f then return end
   f:ClearAllPoints()
   local ah = rawget(_G, "AuctionHouseFrame")
-  if UI.docked and ah then
+  if UI.mode == "beside" and ah then
     f:SetPoint("TOPLEFT", ah, "TOPRIGHT", 6, 0)
   else
     local p = NS.cfg().pos
@@ -50,7 +51,7 @@ function UI.build()
   K.dress(head, C.card, 1, C.edge, 12)
   head:EnableMouse(true)
   head:RegisterForDrag("LeftButton")
-  head:SetScript("OnDragStart", function() if not UI.docked then f:StartMoving() end end)
+  head:SetScript("OnDragStart", function() if UI.mode ~= "beside" then f:StartMoving() end end)
   head:SetScript("OnDragStop", function()
     f:StopMovingOrSizing()
     local p, _, rp, x, y = f:GetPoint(1)
@@ -72,6 +73,12 @@ function UI.build()
   full:SetScript("OnClick", function() local ok, why = NS.scan.full(); if not ok then NS.say(why) end; UI.status() end)
   local quick = K.button(head, "Quick scan", 104, 28)
   quick:SetPoint("RIGHT", full, "LEFT", -8, 0)
+  -- (2.0.0) at the auction house: back to the game's own window, or take it over again
+  local sw = K.button(head, "Game window", 120, 28)
+  sw:SetPoint("RIGHT", quick, "LEFT", -16, 0)
+  sw:SetScript("OnClick", function() UI.switchMode(UI.mode == "own" and "beside" or "own") end)
+  sw:Hide()
+  UI.switchBtn = sw
   quick.tip = "The lowest price of everything listed, page by page. Any time, but no market price or deals."
   quick:SetScript("OnClick", function() local ok, why = NS.scan.quick(); if not ok then NS.say(why) end; UI.status() end)
   UI.fullBtn, UI.quickBtn = full, quick
@@ -124,6 +131,10 @@ function UI.build()
   hint:SetPoint("BOTTOMLEFT", 12, 12); hint:SetWidth(UI.SIDE - 24); hint:SetWordWrap(true)
   hint:SetText("/goblin help for commands. Drag the header to move.")
   f:SetScript("OnShow", function() UI.refresh() end)
+  -- (2.0.0) closing the window that took over the auction house closes the auction house
+  f:SetScript("OnHide", function()
+    if UI.mode == "own" and NS.ahOpen and not UI.quiet then UI.closeAH() end
+  end)
   UI.place()
   UI.show(UI.current or "overview")
   return f
@@ -179,16 +190,92 @@ NS.on("LG_LOGIN", function()
   if not ok then NS.uiError = tostring(err); NS.say("the window couldn't be built: " .. NS.uiError) end
   NS.later(1, UI.tick)
 end)
-NS.on("AUCTION_HOUSE_SHOW", function()
-  if not NS.cfg().withAH or not UI.frame then return end
-  UI.docked = true
+-- ---------------------------------------------------------------- (2.0.0) taking over the auction house
+-- Settings > At the auction house: Take over (the default), Beside it (1.x's way), or Off.
+-- Take over: the game's auction house window stays open (the game needs it open for the auction house to work) but
+-- is shrunk to nothing, made invisible and moved off the screen; Loot Goblin's window is the auction house, starting
+-- on Browse. Everything is put back as it was when the auction house closes or you click Game window.
+-- Closing Loot Goblin's window (x or Escape) closes the auction house.
+function UI.ahMode()
+  local c = NS.cfg()
+  return c.ahMode or (c.withAH == false and "off") or "own"
+end
+function UI.hideGameAH()
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if not ah or UI.hidAH then return end
+  local pts = {}
+  for i = 1, (ah.GetNumPoints and ah:GetNumPoints()) or 0 do pts[i] = {ah:GetPoint(i)} end
+  UI.hidAH = {pts = pts, scale = ah.GetScale and ah:GetScale() or 1, alpha = ah.GetAlpha and ah:GetAlpha() or 1,
+    clamp = ah.IsClampedToScreen and ah:IsClampedToScreen()}
+  UI.applyHide()
+  -- the game re-fits its panels (scale and place) when it shows one or another panel opens: hide it again after
+  -- (hooksecurefunc runs after the game's own code and doesn't change it)
+  if not UI.hooked then
+    UI.hooked = true
+    for _, fn in ipairs({"UpdateUIPanelPositions", "UpdateScaleForFit"}) do
+      if hooksecurefunc and type(rawget(_G, fn)) == "function" then pcall(hooksecurefunc, fn, function() if UI.hidAH then UI.applyHide() end end) end
+    end
+    if ah.HookScript then ah:HookScript("OnShow", function() if UI.hidAH then UI.applyHide() end end) end
+  end
+  NS.later(0, function() if UI.hidAH then UI.applyHide() end end)
+end
+-- the game's window out of sight: tiny, invisible, off the screen
+function UI.applyHide()
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if not ah or UI.applying then return end
+  UI.applying = true
+  pcall(ah.SetClampedToScreen, ah, false)
+  ah:SetAlpha(0)
+  ah:SetScale(0.001)
+  ah:ClearAllPoints()
+  ah:SetPoint("TOPLEFT", UIParent, "BOTTOMRIGHT", 200, -200)
+  UI.applying = nil
+end
+function UI.showGameAH()
+  local ah, s = rawget(_G, "AuctionHouseFrame"), UI.hidAH
+  if not (ah and s) then return end
+  UI.hidAH = nil
+  ah:SetScale(s.scale or 1)
+  ah:SetAlpha(s.alpha or 1)
+  pcall(ah.SetClampedToScreen, ah, s.clamp and true or false)
+  if #s.pts > 0 then
+    ah:ClearAllPoints()
+    for _, p in ipairs(s.pts) do ah:SetPoint(unpack(p)) end
+  elseif UpdateUIPanelPositions then pcall(UpdateUIPanelPositions, ah) end
+end
+-- close the auction house: the game's window back as it was, then closed
+function UI.closeAH()
+  UI.showGameAH()
+  local ah = rawget(_G, "AuctionHouseFrame")
+  if ah and HideUIPanel then pcall(HideUIPanel, ah)
+  else NS.V(NS.api("AuctionHouse", "CloseAuctionHouse")) end
+end
+-- own: Loot Goblin is the auction house; beside: the game's window with Loot Goblin docked to its right
+function UI.switchMode(mode)
+  if not UI.frame then return end
+  UI.mode = mode
+  if mode == "own" then UI.hideGameAH() else UI.showGameAH() end
   UI.place()
+  if UI.switchBtn then
+    UI.switchBtn:SetLabel(mode == "own" and "Game window" or "Take over")
+    UI.switchBtn.tip = mode == "own" and "Show the game's own auction house window, with Loot Goblin beside it." or "Loot Goblin takes over the auction house window again."
+  end
+  if mode == "own" and UI.current ~= "browse" then UI.show("browse") else UI.refresh() end
+end
+NS.on("AUCTION_HOUSE_SHOW", function()
+  if not UI.frame then return end
+  local m = UI.ahMode()
+  if m == "off" then return end
+  UI.mode = m
   UI.frame:Show()
-  UI.refresh()
+  UI.switchBtn:Show()
+  UI.switchMode(m)
 end)
 NS.on("AUCTION_HOUSE_CLOSED", function()
-  if UI.docked and UI.frame then UI.frame:Hide() end
-  UI.docked = false
+  UI.showGameAH()
+  if UI.switchBtn then UI.switchBtn:Hide() end
+  if UI.mode and UI.frame then UI.quiet = true; UI.frame:Hide(); UI.quiet = nil end
+  UI.mode = nil
   UI.place()
 end)
 for _, e in ipairs({"LG_SCAN_PROGRESS", "LG_SCAN_DONE", "LG_LEDGER", "LG_SEARCH", "LG_PRICES"}) do NS.on(e, function() UI.refresh() end) end
@@ -413,7 +500,7 @@ UI.addPage("settings", "Settings", function(pf, K)
   local W = UI.BW
   local cfg = NS.cfg
   local half = math.floor((W - 10) / 2)
-  local sell = UI.section(pf, K, 0, 0, half, 300, "Selling and deals")
+  local sell = UI.section(pf, K, 0, 0, half, 320, "Selling and deals")
   local y = -44
   local function row(card, title, seg, note)
     local l = K.label(card, title); l:SetPoint("TOPLEFT", 14, y)
@@ -429,10 +516,12 @@ UI.addPage("settings", "Settings", function(pf, K)
   local tg = K.toggle(sell, "Prices in whole silver", function() return cfg().roundSilver end, function(v) cfg().roundSilver = v end)
   tg:SetPoint("TOPLEFT", 14, y)
 
-  local look = UI.section(pf, K, half + 10, 0, W - half - 10, 300, "Window and tooltip")
+  local look = UI.section(pf, K, half + 10, 0, W - half - 10, 320, "Window and tooltip")
   y = -44
-  local tw = K.toggle(look, "Open with the auction house", function() return cfg().withAH end, function(v) cfg().withAH = v end)
-  tw:SetPoint("TOPLEFT", 14, y); y = y - 30
+  local al = K.label(look, "At the auction house"); al:SetPoint("TOPLEFT", 14, y); y = y - 16
+  UI.ahSeg = K.seg(look, {{"own", "Take over", "Loot Goblin is the auction house window."}, {"beside", "Beside it", "The game's window, with Loot Goblin on its right."},
+    {"off", "Off", "Only the game's window; /goblin opens Loot Goblin."}}, UI.ahMode, function(v) cfg().ahMode = v end, 84)
+  UI.ahSeg:SetPoint("TOPLEFT", 14, y); y = y - 32
   local tipNames = {{"value", "Goblin value"}, {"low", "Lowest now"}, {"listed", "How many are listed"}, {"trend", "Trend"},
     {"vendor", "Vendor price"}, {"disenchant", "Disenchant value"}, {"sales", "Your sales"}}
   local tl = K.label(look, "Tooltip lines"); tl:SetPoint("TOPLEFT", 14, y); y = y - 18
@@ -441,7 +530,7 @@ UI.addPage("settings", "Settings", function(pf, K)
     b:SetPoint("TOPLEFT", 14, y); y = y - 24
   end
 
-  local th = UI.section(pf, K, 0, -310, W, UI.BH - 310, "Look", "Your theme's colour and the window's corners, for the whole window. A change shows after Reload UI.")
+  local th = UI.section(pf, K, 0, -330, W, UI.BH - 330, "Look", "Your theme's colour and the window's corners, for the whole window. A change shows after Reload UI.")
   local tl = K.label(th, "Theme"); tl:SetPoint("TOPLEFT", 14, -58)
   local prev = K.button(th, "<", 28, 24); prev:SetPoint("TOPLEFT", 14, -74)
   local name = K.text(th, 14, C.text, K.BOLD); name:SetPoint("LEFT", prev, "RIGHT", 12, 0); name:SetWidth(200)

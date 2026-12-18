@@ -392,3 +392,210 @@ end, function()
 end, "sell")
 NS.on("LG_OWNED", function() if UI.current == "auctions" then UI.refresh() end end)
 NS.on("AUCTION_HOUSE_CLOSED", function() SL.askedOwned = nil end)
+
+-- ---------------------------------------------------------------- Browse (2.0.0): Loot Goblin's own Buy tab
+-- Search by name and category (the auction house's browse search), pick a result for its live listings, buy.
+-- Stackable goods are bought by quantity at the going price (Buy shows the exact total, Confirm buys); anything else is
+-- bought by picking one auction (Buy shows its buyout, Confirm buys it out). Two clicks, as for Deals.
+-- Every result's lowest price is also noted for prices (like a live check).
+local BR = {results = {}, listings = {}, text = ""}
+NS.browse = BR
+-- {item class id (nil: all), name}
+BR.CATS = {{nil, "All"}, {2, "Weapons"}, {4, "Armor"}, {1, "Containers"}, {0, "Consumables"}, {7, "Trade goods"},
+  {9, "Recipes"}, {3, "Gems"}, {5, "Reagents"}, {6, "Ammo"}, {15, "Other"}}
+BR.cat = 1
+local function priceSort()
+  local o = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
+  return {{sortOrder = o, reverseSort = false}}
+end
+function BR.search(text)
+  if not NS.ahOpen then return false, "open the auction house first" end
+  if NS.scan.busy == "quick" then return false, "wait for the quick scan to finish" end
+  if not AH("SendBrowseQuery") then return false, "this client has no auction house browse search" end
+  text = tostring(text or "")
+  BR.text = text
+  if BR.box and BR.box:GetText() ~= text then BR.box:SetText(text) end
+  BR.results, BR.listings, BR.pick, BR.waiting, BR.full = {}, {}, nil, true, false
+  if NS.buy.state then NS.buy.reset() end
+  local c = BR.CATS[BR.cat] and BR.CATS[BR.cat][1]
+  NS.V(AH("SendBrowseQuery"), {searchString = text, sorts = priceSort(), filters = {}, itemClassFilters = c and {{classID = c}} or {}})
+  NS.emit("LG_BROWSE")
+  return true
+end
+function BR.read()
+  local res = NS.V(AH("GetBrowseResults")) or {}
+  local out = {}
+  for _, r in ipairs(res) do
+    local key = r.itemKey and NS.keyOf(r.itemKey)
+    if key ~= nil and type(r.minPrice) == "number" then
+      table.insert(out, {key = key, id = r.itemKey.itemID, itemKey = r.itemKey, lo = r.minPrice, q = r.totalQuantity or 0, mine = r.containsOwnerItem})
+      NS.P.saw(key, r.minPrice, r.totalQuantity)
+    end
+  end
+  BR.results, BR.waiting = out, false
+  BR.full = NS.V(AH("HasFullBrowseResults")) and true or false
+  NS.emit("LG_BROWSE")
+end
+for _, e in ipairs({"AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED"}) do
+  NS.on(e, function() if NS.scan.busy ~= "quick" and (BR.waiting or BR.more) then BR.more = nil; BR.read() end end)
+end
+function BR.loadMore()
+  if BR.full or not AH("RequestMoreBrowseResults") then return false end
+  BR.more = true
+  NS.V(AH("RequestMoreBrowseResults"))
+  return true
+end
+-- a result's live listings
+function BR.select(row)
+  BR.pick, BR.listings, BR.sel = row, {}, nil
+  if NS.buy.state then NS.buy.reset() end
+  if not row then NS.emit("LG_BROWSE"); return end
+  BR.loading = true
+  local ok = NS.scan.search(row.itemKey, function(out)
+    if BR.pick ~= row then return end
+    BR.loading, BR.listings, BR.commodity = false, out.rows, out.commodity and true or false
+    BR.sel = nil
+    for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; break end end
+    if BR.qtyBox and BR.commodity then BR.qtyBox:SetText(tostring(BR.sel and BR.sel.q or 1)) end
+    NS.emit("LG_BROWSE")
+  end)
+  if not ok then BR.loading = false end
+  NS.emit("LG_BROWSE")
+end
+-- the purchase the Buy button makes for what's picked
+function BR.deal()
+  local row, l = BR.pick, BR.sel
+  if not (row and l) then return nil end
+  if BR.commodity then
+    local q = tonumber(BR.qtyBox and BR.qtyBox:GetText() or "") or l.q
+    if BR.cur and BR.cur.id == row.id and BR.cur.q == q and BR.cur.commodity then return BR.cur end
+    BR.cur = {id = row.id, u = l.u, q = math.max(1, math.floor(q)), commodity = true}
+  else
+    if BR.cur and BR.cur.auctionID == l.auctionID then return BR.cur end
+    BR.cur = {id = row.key, u = l.u, q = l.q or 1, auctionID = l.auctionID, buyout = l.buyout, commodity = false}
+  end
+  return BR.cur
+end
+NS.on("LG_BOUGHT", function() if BR.pick then BR.select(BR.pick) end end)
+NS.on("AUCTION_HOUSE_CLOSED", function() BR.results, BR.listings, BR.pick, BR.sel, BR.waiting, BR.cur = {}, {}, nil, nil, false, nil end)
+
+UI.addPage("browse", "Browse", function(pf, K)
+  local C = K.C
+  local W, H = UI.BW, UI.BH
+  -- search bar
+  local top = K.card(pf, W, 44)
+  top:SetPoint("TOPLEFT")
+  local holder = CreateFrame("Frame", nil, top)
+  holder:SetSize(W - 260, 26); holder:SetPoint("LEFT", 10, 0)
+  K.dress(holder, C.deep, 1, C.edge, 8)
+  local e = CreateFrame("EditBox", nil, holder)
+  e:SetPoint("TOPLEFT", 10, -2); e:SetPoint("BOTTOMRIGHT", -10, 2)
+  e:SetFont(K.FONT, 13, ""); e:SetAutoFocus(false)
+  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); local ok, why = BR.search(self:GetText()); if not ok then NS.say(why) end end)
+  BR.box = e
+  BR.hint = K.text(holder, 12, C.mute); BR.hint:SetPoint("LEFT", 10, 0); BR.hint:SetText("Search the auction house...")
+  e:SetScript("OnTextChanged", function(self) BR.hint:SetShown((self:GetText() or "") == "") end)
+  local go = K.button(top, "Search", 110, 28, true)
+  go:SetPoint("LEFT", holder, "RIGHT", 8, 0)
+  go:SetScript("OnClick", function() local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end end)
+  BR.go = go
+  local more = K.button(top, "More results", 116, 28)
+  more:SetPoint("LEFT", go, "RIGHT", 8, 0)
+  more.tip = "The auction house sends results a page at a time: the next page."
+  more:SetScript("OnClick", function() BR.loadMore() end)
+  BR.moreBtn = more
+  -- categories
+  local CW = 120
+  BR.catList = K.list(pf, CW, H - 54, {{"Category", CW - 16, function(r) return r[2] end}}, 24, function(r)
+    for i, c in ipairs(BR.CATS) do if c == r then BR.cat = i end end
+    BR.catList.selected = r
+    if NS.ahOpen then local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end else BR.catList:Draw() end
+  end)
+  BR.catList:SetPoint("TOPLEFT", 0, -54)
+  -- results
+  local RW = W - CW - 10 - 10 - 300
+  BR.list = K.list(pf, RW, H - 54, {
+    {"", 26, function(r) return r.key end, icon = true},
+    {"Item", RW - 232, function(r) return UI.nameOf(r.key) end},
+    {"Lowest", 78, function(r) return NS.money(r.lo) end, right = true},
+    {"Up", 50, function(r) return tostring(r.q) end, right = true},
+    {"", 54, function(r) local v = NS.P.value(r.key); return v and v > 0 and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true},
+  }, 22, function(r) BR.select(r) end)
+  BR.list:SetPoint("TOPLEFT", CW + 10, -54)
+  -- the picked item's listings and the buy bar
+  local LW = 300
+  local P = K.card(pf, LW, H - 54)
+  P:SetPoint("TOPLEFT", CW + 10 + RW + 10, -54)
+  BR.name = K.text(P, 13, C.text, K.BOLD); BR.name:SetPoint("TOPLEFT", 12, -12); BR.name:SetWidth(LW - 24)
+  BR.sub = K.text(P, 11, C.mute); BR.sub:SetPoint("TOPLEFT", 12, -30); BR.sub:SetWidth(LW - 24)
+  BR.lst = K.list(P, LW - 16, H - 54 - 170, {
+    {"Each", 100, function(l) return NS.money(l.u) end, right = true},
+    {"Qty", 56, function(l) return tostring(l.q or 1) end, right = true},
+    {"", 110, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
+  }, 22, function(l) if not l.mine then BR.sel = l; if NS.buy.state then NS.buy.reset() end; BR.refresh() end end)
+  BR.lst:SetPoint("TOPLEFT", 8, -50)
+  local ql = K.label(P, "How many"); ql:SetPoint("BOTTOMLEFT", 12, 98)
+  local qh = CreateFrame("Frame", nil, P); qh:SetSize(80, 26); qh:SetPoint("BOTTOMLEFT", 12, 68)
+  K.dress(qh, C.deep, 1, C.edge, 8)
+  local q = CreateFrame("EditBox", nil, qh)
+  q:SetPoint("TOPLEFT", 8, -2); q:SetPoint("BOTTOMRIGHT", -8, 2)
+  q:SetFont(K.FONT, 13, ""); q:SetAutoFocus(false)
+  q:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  q:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  q:SetScript("OnTextChanged", function(_, user) if user and NS.buy.state then NS.buy.reset() end end)
+  BR.qtyBox, BR.qtyLabel, BR.qtyHolder = q, ql, qh
+  BR.buyText = K.text(P, 11, C.text); BR.buyText:SetPoint("BOTTOMLEFT", 104, 74); BR.buyText:SetWidth(LW - 116); BR.buyText:SetWordWrap(true)
+  BR.buyBtn = K.button(P, "Buy", LW - 24 - 96, 30, true)
+  BR.buyBtn:SetPoint("BOTTOMLEFT", 12, 14)
+  BR.buyBtn.tip = "First click shows the total; the second buys. The game only buys on a click."
+  BR.buyBtn:SetScript("OnClick", function()
+    local d, st = BR.deal(), NS.buy.state
+    local ok, why
+    if st and st.step == "confirm" and st.deal == d then ok, why = NS.buy.confirm() else ok, why = NS.buy.start(d) end
+    if ok == false and why then NS.say(why) end
+    BR.refresh()
+  end)
+  BR.cancel = K.button(P, "Cancel", 88, 30)
+  BR.cancel:SetPoint("BOTTOMRIGHT", -12, 14)
+  BR.cancel:SetScript("OnClick", function() NS.buy.reset(); BR.refresh() end)
+end, function() BR.refresh() end, "first")
+function BR.refresh()
+  if not BR.list then return end
+  BR.catList.selected = BR.CATS[BR.cat]
+  BR.catList:SetData(BR.CATS)
+  BR.list.selected = BR.pick
+  BR.list:SetData(BR.results, not NS.ahOpen and "Open the auction house to browse it." or BR.waiting and "Searching..."
+    or "Type a name (or nothing, for everything) and press Search.")
+  BR.go:SetUsable(NS.ahOpen, "open the auction house first")
+  BR.moreBtn:SetUsable(NS.ahOpen and #BR.results > 0 and not BR.full, BR.full and "that's every result" or "search first")
+  local row = BR.pick
+  BR.lst.selected = BR.sel
+  BR.lst:SetData(BR.listings, row and (BR.loading and "Looking up its listings..." or "None listed now.") or "")
+  local sq = BR.commodity and row ~= nil
+  BR.qtyBox:SetShown(sq); BR.qtyLabel:SetShown(sq); BR.qtyHolder:SetShown(sq)
+  if not row then
+    BR.name:SetText("Pick an item"); BR.sub:SetText("Its listings show here, cheapest first.")
+    BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "pick an item"); BR.cancel:SetUsable(false)
+    return
+  end
+  BR.name:SetText(UI.nameOf(row.key))
+  local v = NS.P.value(row.key)
+  BR.sub:SetText("Goblin value " .. NS.money(v) .. NS.C.grey .. (BR.commodity and "  bought by quantity" or "  bought one auction at a time") .. "|r")
+  local d, st = BR.deal(), NS.buy.state
+  if st and st.deal ~= d then st = nil end
+  if not d then
+    BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "nothing to buy: only your own are up"); BR.cancel:SetUsable(false)
+  elseif not st then
+    BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u)))
+    BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(false)
+  elseif st.step == "check" then
+    BR.buyText:SetText(NS.C.grey .. "checking the price...|r"); BR.buyBtn:SetLabel("Checking..."); BR.buyBtn:SetUsable(false, "waiting for the auction house"); BR.cancel:SetUsable(true)
+  elseif st.step == "confirm" then
+    BR.buyText:SetText(string.format("%d for %s", st.q, NS.money(st.total)) .. (NS.buy.dearer() and (NS.C.red .. "  price is up|r") or ""))
+    BR.buyBtn:SetLabel("Confirm " .. NS.money(st.total, true)); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(true)
+  else
+    BR.buyText:SetText(NS.C.grey .. "buying...|r"); BR.buyBtn:SetLabel("Buying..."); BR.buyBtn:SetUsable(false, "waiting for the auction house"); BR.cancel:SetUsable(false)
+  end
+end
+for _, e in ipairs({"LG_BROWSE", "LG_BUY"}) do NS.on(e, function() if UI.current == "browse" then UI.refresh() end end) end

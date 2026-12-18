@@ -24,6 +24,10 @@ NS.GUIDE = {
   }},
   {"Browse", "Loot Goblin's own Buy tab.", {
     {"Search", "Type a name (or nothing, for everything), pick a category, press Search or Enter. More results loads the next page."},
+    {"Categories", "Each category with a + opens its subcategories (Armor > Cloth, Trade goods > Herbs...). The game's own list when it has one."},
+    {"Quality", "Click a quality to show or hide it; Shift-click one for only it. The search asks the game for just those."},
+    {"Sort", "Click Item, Lowest, Up or Value to sort the results by it; click again to turn it round."},
+    {"Suffixes", "Search \"of the Owl\" for every item with that suffix, or \"Bands of the Owl\" for one. Results show full names."},
     {"Shift-click", "Shift-click an item (bags, chat, loot) while Browse is open: it searches for it and opens its listings. Works on Database and Charts too."},
     {"Results", "Each item's lowest price, how many are up, and that price as a share of its Goblin value."},
     {"Listings", "Pick an item for its listings now, cheapest first; yours are marked."},

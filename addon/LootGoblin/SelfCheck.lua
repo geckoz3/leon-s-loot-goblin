@@ -136,6 +136,19 @@ add("rightclick", "Right-click a bag item to sell it", function()
   if not h or #h == 0 then return "fail", "the game has no UseContainerItem to hook" end
   return "pass", "listening through " .. table.concat(h, " and ")
 end)
+add("browse", "Browse: categories, qualities, suffix names", function()
+  need(NS.browse and NS.browse.buildTree, "no subcategories in this build")
+  need(NS.ahOpen, "open the auction house, then run the self-check again")
+  NS.browse.buildTree()
+  local AF = Enum and Enum.AuctionHouseFilter
+  local key = NS.api("AuctionHouse", "GetItemKeyInfo") and "names from the game" or "no GetItemKeyInfo: names from links only"
+  local db = rawget(_G, "LootGoblinDB")
+  local n = 0
+  for _ in pairs(type(db) == "table" and db.sfx or {}) do n = n + 1 end
+  local detail = string.format("categories: %s (%d); quality filter: %s; %s; %d suffix names learned",
+    NS.browse.fromGame and "the game's" or "built in", #NS.browse.tree, AF and AF.UncommonQuality and "the game's" or "ours only", key, n)
+  return AF and "pass" or "warn", detail
+end)
 add("takeover", "Taking over the auction house window", function()
   need(NS.ui and NS.ui.hideGameAH, "no takeover in this build")
   need(NS.ahOpen, "open the auction house, then run the self-check again")

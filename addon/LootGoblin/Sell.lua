@@ -420,32 +420,158 @@ NS.on("AUCTION_HOUSE_CLOSED", function() SL.askedOwned = nil end)
 -- Stackable goods are bought by quantity at the going price (Buy shows the exact total, Confirm buys); anything else is
 -- bought by picking one auction (Buy shows its buyout, Confirm buys it out). Two clicks, as for Deals.
 -- Every result's lowest price is also noted for prices (like a live check).
-local BR = {results = {}, listings = {}, text = ""}
+local BR = {results = {}, listings = {}, text = "", shown = {}}
 NS.browse = BR
--- {item class id (nil: all), name}
-BR.CATS = {{nil, "All"}, {2, "Weapons"}, {4, "Armor"}, {1, "Containers"}, {0, "Consumables"}, {7, "Trade goods"},
-  {9, "Recipes"}, {3, "Gems"}, {5, "Reagents"}, {6, "Ammo"}, {15, "Other"}}
-BR.cat = 1
+-- (2.10.0) categories and subcategories: the game's own list (AuctionCategories, there once the auction house has
+-- loaded) when it has one, else ours: {name, filters = {{classID, subClassID, inventoryType}}, subs = {...}}
+local function cat(name, classID, subs)
+  local n = {name = name, filters = {{classID = classID}}, subs = {}}
+  for _, x in ipairs(subs or {}) do table.insert(n.subs, {name = x[2], filters = {{classID = classID, subClassID = x[1]}}, subs = {}}) end
+  return n
+end
+BR.STATIC = {
+  cat("Weapons", 2, {{0, "One-Handed Axes"}, {1, "Two-Handed Axes"}, {2, "Bows"}, {3, "Guns"}, {4, "One-Handed Maces"},
+    {5, "Two-Handed Maces"}, {6, "Polearms"}, {7, "One-Handed Swords"}, {8, "Two-Handed Swords"}, {10, "Staves"},
+    {13, "Fist Weapons"}, {14, "Miscellaneous"}, {15, "Daggers"}, {16, "Thrown"}, {18, "Crossbows"}, {19, "Wands"}, {20, "Fishing Poles"}}),
+  cat("Armor", 4, {{1, "Cloth"}, {2, "Leather"}, {3, "Mail"}, {4, "Plate"}, {6, "Shields"}, {0, "Miscellaneous"},
+    {7, "Librams"}, {8, "Idols"}, {9, "Totems"}}),
+  cat("Containers", 1, {{0, "Bags"}, {1, "Soul Bags"}, {2, "Herb Bags"}, {3, "Enchanting Bags"}, {4, "Engineering Bags"}}),
+  cat("Consumables", 0),
+  cat("Trade goods", 7, {{5, "Cloth"}, {6, "Leather"}, {7, "Metal & Stone"}, {8, "Meat"}, {9, "Herbs"}, {10, "Elemental"},
+    {12, "Enchanting"}, {1, "Parts"}, {2, "Explosives"}, {3, "Devices"}, {11, "Other"}}),
+  cat("Recipes", 9, {{1, "Leatherworking"}, {2, "Tailoring"}, {3, "Engineering"}, {4, "Blacksmithing"}, {5, "Cooking"},
+    {6, "Alchemy"}, {7, "First Aid"}, {8, "Enchanting"}, {9, "Fishing"}, {0, "Books"}}),
+  cat("Gems", 3), cat("Reagents", 5), cat("Ammo", 6), cat("Quivers", 11), cat("Other", 15),
+}
+function BR.buildTree()
+  local AC = rawget(_G, "AuctionCategories")
+  local function conv(c, depth)
+    local n = {name = c.name, filters = {}, subs = {}}
+    for _, f in ipairs(c.filters or {}) do
+      table.insert(n.filters, {classID = f.classID, subClassID = f.subClassID, inventoryType = f.inventoryType})
+    end
+    if depth < 3 then for _, x in ipairs(c.subCategories or {}) do table.insert(n.subs, conv(x, depth + 1)) end end
+    return n
+  end
+  local tree = {}
+  if type(AC) == "table" then
+    for _, c in ipairs(AC) do
+      if type(c) == "table" and type(c.name) == "string" and ((c.filters and #c.filters > 0) or (c.subCategories and #c.subCategories > 0)) then
+        table.insert(tree, conv(c, 1))
+      end
+    end
+  end
+  BR.fromGame = #tree > 0
+  BR.tree = BR.fromGame and tree or BR.STATIC
+  BR.open = {}
+end
+BR.buildTree()
+-- the category list as shown: All, then each category, and the subcategories of open ones, indented
+function BR.visible()
+  local out = {{name = "All", depth = 0}}
+  local function add(list, depth)
+    for _, n in ipairs(list) do
+      table.insert(out, {name = n.name, depth = depth, node = n})
+      if BR.open[n] then add(n.subs, depth + 1) end
+    end
+  end
+  add(BR.tree, 0)
+  return out
+end
+-- a category by name (any depth), for tests and links
+function BR.catByName(name)
+  local function find(list)
+    for _, n in ipairs(list) do
+      if n.name == name then return n end
+      local x = find(n.subs); if x then return x end
+    end
+  end
+  return find(BR.tree)
+end
+-- (2.10.0) qualities: all on searches everything; turning some off asks the game for the rest and hides them here too
+BR.QUAL = {{0, "Poor", "PoorQuality"}, {1, "Common", "CommonQuality"}, {2, "Uncommon", "UncommonQuality"},
+  {3, "Rare", "RareQuality"}, {4, "Epic", "EpicQuality"}}
+BR.quals = {[0] = true, true, true, true, true}
+function BR.allQuals() for _, q in ipairs(BR.QUAL) do if not BR.quals[q[1]] then return false end end return true end
+-- (2.10.0) sorting the results: "name", "price" (lowest), "qty" (how many are up) or "pct" (share of Goblin value)
+BR.sortKey, BR.sortDesc = "price", false
+function BR.sortBy(k)
+  if BR.sortKey == k then BR.sortDesc = not BR.sortDesc else BR.sortKey, BR.sortDesc = k, k == "qty" end
+  BR.refresh()
+end
 local function priceSort()
   local o = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 0
   return {{sortOrder = o, reverseSort = false}}
 end
+-- (2.10.0) "bands of the owl" or "of the owl": the game's search knows names without their random suffix, so when the
+-- whole text finds nothing, the part from "of" on becomes a filter on the results' full names and the rest is
+-- searched (nothing: everything in the category), loading more pages until it's found them all (up to 10)
+function BR.split(text)
+  local lower = text:lower()
+  if lower:find("^of ") then return "", lower end
+  local i = lower:find(" of ", 1, true)
+  if i then return text:sub(1, i - 1), lower:sub(i + 1) end
+  return text, nil
+end
 -- want: (2.4.0) a price key to open when the results come back (a shift-clicked item)
-function BR.search(text, want)
+function BR.search(text, want, suffix)
   if not NS.ahOpen then return false, "open the auction house first" end
   if NS.scan.busy == "quick" then return false, "wait for the quick scan to finish" end
   if not AH("SendBrowseQuery") then return false, "this client has no auction house browse search" end
   text = tostring(text or "")
-  BR.text = text
-  if BR.box and BR.box:GetText() ~= text then BR.box:SetText(text) end
+  if not suffix then BR.text = text end
+  if BR.box and BR.box:GetText() ~= BR.text then BR.box:SetText(BR.text) end
   BR.results, BR.listings, BR.pick, BR.waiting, BR.full = {}, {}, nil, true, false
-  BR.want = want
+  BR.want, BR.suffix, BR.pages = want, suffix, 1
   if NS.buy.state then NS.buy.reset() end
-  local c = BR.CATS[BR.cat] and BR.CATS[BR.cat][1]
-  NS.V(AH("SendBrowseQuery"), {searchString = text, sorts = priceSort(), filters = {}, itemClassFilters = c and {{classID = c}} or {}})
+  local filters = {}
+  local AF = Enum and Enum.AuctionHouseFilter
+  if AF and not BR.allQuals() then
+    for _, q in ipairs(BR.QUAL) do if BR.quals[q[1]] and AF[q[3]] then table.insert(filters, AF[q[3]]) end end
+  end
+  NS.V(AH("SendBrowseQuery"), {searchString = text, sorts = priceSort(), filters = filters,
+    itemClassFilters = BR.node and BR.node.filters or {}})
   NS.emit("LG_BROWSE")
   return true
 end
+-- a result's full name and quality, from the game (GetItemKeyInfo) or what we know
+function BR.info(r)
+  if not r.name then
+    local i = NS.V(AH("GetItemKeyInfo"), r.itemKey)
+    if type(i) == "table" and i.itemName then
+      r.name, r.quality = i.itemName, i.quality
+      if type(r.key) == "string" then NS.learnSuffix(r.key, i.itemName) end
+    end
+  end
+  local n, _, q = NS.item(r.id)
+  return r.name or NS.fullName(r.key) or n or "", r.quality or q
+end
+-- the results as shown: only the picked qualities and the suffix asked for, sorted by the chosen column
+function BR.view()
+  local out = {}
+  for _, r in ipairs(BR.results) do
+    local name, q = BR.info(r)
+    local ok = (q == nil or BR.quals[q] ~= false) and (not BR.suffix or name:lower():find(BR.suffix, 1, true) ~= nil)
+    if ok then table.insert(out, r) end
+  end
+  local k, desc = BR.sortKey, BR.sortDesc
+  local function v(r)
+    if k == "name" then return (BR.info(r)):lower()
+    elseif k == "qty" then return r.q or 0
+    elseif k == "pct" then local gv = NS.P.value(r.key); return gv and gv > 0 and r.lo / gv or math.huge
+    else return r.lo or 0 end
+  end
+  for i, r in ipairs(out) do r.order = i end
+  table.sort(out, function(a, b)
+    local x, y = v(a), v(b)
+    if x == y then return a.order < b.order end
+    if desc then return x > y end
+    return x < y
+  end)
+  BR.shown = out
+  return out
+end
+NS.on("ITEM_KEY_ITEM_INFO_RECEIVED", function() if UI.current == "browse" and #BR.results > 0 then NS.later(0.2, function() BR.refresh() end) end end)
 function BR.read()
   local res = NS.V(AH("GetBrowseResults")) or {}
   local out = {}
@@ -458,6 +584,15 @@ function BR.read()
   end
   BR.results, BR.waiting = out, false
   BR.full = NS.V(AH("HasFullBrowseResults")) and true or false
+  -- (2.10.0) nothing for "bands of the owl": search "bands" and keep the ones "of the owl"
+  if #out == 0 and not BR.suffix then
+    local rest, sfx = BR.split(BR.text or "")
+    if sfx then BR.search(rest, BR.want, sfx); return end
+  end
+  if BR.suffix and not BR.full and (BR.pages or 1) < 10 and AH("RequestMoreBrowseResults") then
+    BR.pages = (BR.pages or 1) + 1
+    BR.loadMore()
+  end
   -- (2.4.0) a shift-clicked item: open its listings (that suffix first, else the plain item)
   local want = BR.want
   BR.want = nil
@@ -564,11 +699,12 @@ NS.on("AUCTION_HOUSE_CLOSED", function() BR.results, BR.listings, BR.pick, BR.se
 UI.addPage("browse", "Browse", function(pf, K)
   local C = K.C
   local W, H = UI.BW, UI.BH
-  -- search bar
-  local top = K.card(pf, W, 44)
+  -- search bar, and (2.10.0) the quality chips under it
+  local TOP = 76
+  local top = K.card(pf, W, TOP - 8)
   top:SetPoint("TOPLEFT")
   local holder = CreateFrame("Frame", nil, top)
-  holder:SetSize(W - 260, 26); holder:SetPoint("LEFT", 10, 0)
+  holder:SetSize(W - 260, 26); holder:SetPoint("TOPLEFT", 10, -9)
   K.dress(holder, C.deep, 1, C.edge, 8)
   local e = CreateFrame("EditBox", nil, holder)
   e:SetPoint("TOPLEFT", 10, -2); e:SetPoint("BOTTOMRIGHT", -10, 2)
@@ -587,31 +723,57 @@ UI.addPage("browse", "Browse", function(pf, K)
   more.tip = "The auction house sends results a page at a time: the next page."
   more:SetScript("OnClick", function() BR.loadMore() end)
   BR.moreBtn = more
-  -- categories
-  local CW = 120
-  BR.catList = K.list(pf, CW, H - 54, {{"Category", CW - 16, function(r) return r[2] end}}, 24, function(r)
-    for i, c in ipairs(BR.CATS) do if c == r then BR.cat = i end end
-    BR.catList.selected = r
-    if NS.ahOpen then local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end else BR.catList:Draw() end
+  local ql = K.label(top, "Quality"); ql:SetPoint("TOPLEFT", 14, -46)
+  BR.qualBtns = {}
+  local QC = {[0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee"}
+  for i, q in ipairs(BR.QUAL) do
+    local b = K.button(top, "|cff" .. QC[q[1]] .. q[2] .. "|r", 78, 22)
+    b:SetPoint("TOPLEFT", 70 + (i - 1) * 84, -41)
+    b.tip = "Click to show or hide " .. q[2]:lower() .. " items. Shift-click to show only them."
+    b:SetScript("OnClick", function()
+      if IsShiftKeyDown and IsShiftKeyDown() then for _, x in ipairs(BR.QUAL) do BR.quals[x[1]] = x[1] == q[1] end
+      else
+        BR.quals[q[1]] = not BR.quals[q[1]]
+        local any = false
+        for _, x in ipairs(BR.QUAL) do if BR.quals[x[1]] then any = true end end
+        if not any then BR.quals[q[1]] = true end
+      end
+      if NS.ahOpen and BR.text ~= nil and (#BR.results > 0 or BR.searched) then BR.search(BR.text) else BR.refresh() end
+    end)
+    b.q = q[1]
+    BR.qualBtns[i] = b
+  end
+  BR.sortNote = K.text(top, 10, C.mute); BR.sortNote:SetPoint("TOPRIGHT", -14, -46); BR.sortNote:SetJustifyH("RIGHT")
+  BR.sortNote:SetText("Click a column to sort. \"of the Owl\" finds suffixes.")
+  -- categories (2.10.0: with subcategories; click one with a + to open it)
+  local CW = 150
+  BR.catList = K.list(pf, CW, H - TOP, {{"Category", CW - 16, function(r)
+    local mark = r.node and #r.node.subs > 0 and (BR.open[r.node] and "- " or "+ ") or "  "
+    return string.rep("   ", r.depth) .. mark .. r.name
+  end}}, 22, function(r)
+    if r.node and #r.node.subs > 0 and (BR.node == r.node or not BR.open[r.node]) then BR.open[r.node] = not BR.open[r.node] end
+    BR.node = r.node
+    if NS.ahOpen then local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end else BR.refresh() end
   end)
-  BR.catList:SetPoint("TOPLEFT", 0, -54)
-  -- results
+  BR.catList.chosen = function(r) return r.node == BR.node end
+  BR.catList:SetPoint("TOPLEFT", 0, -TOP)
+  -- results (2.10.0: click a column title to sort by it; again to turn it round)
   local RW = W - CW - 10 - 10 - 300
-  BR.list = K.list(pf, RW, H - 54, {
+  BR.list = K.list(pf, RW, H - TOP, {
     {"", 26, function(r) return r.key end, icon = true},
-    {"Item", RW - 232, function(r) return UI.nameOf(r.key) end},
-    {"Lowest", 78, function(r) return NS.money(r.lo) end, right = true},
-    {"Up", 50, function(r) return tostring(r.q) end, right = true},
-    {"", 54, function(r) local v = NS.P.value(r.key); return v and v > 0 and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true},
-  }, 22, function(r) BR.select(r) end)
-  BR.list:SetPoint("TOPLEFT", CW + 10, -54)
+    {"Item", RW - 232, function(r) local n, q = BR.info(r); return NS.qhex(q) .. n .. "|r" end, sort = "name"},
+    {"Lowest", 78, function(r) return NS.money(r.lo) end, right = true, sort = "price"},
+    {"Up", 50, function(r) return tostring(r.q) end, right = true, sort = "qty"},
+    {"Value", 54, function(r) local v = NS.P.value(r.key); return v and v > 0 and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true, sort = "pct"},
+  }, 22, function(r) BR.select(r) end, function(k) BR.sortBy(k) end)
+  BR.list:SetPoint("TOPLEFT", CW + 10, -TOP)
   -- the picked item's listings and the buy bar
   local LW = 300
-  local P = K.card(pf, LW, H - 54)
-  P:SetPoint("TOPLEFT", CW + 10 + RW + 10, -54)
+  local P = K.card(pf, LW, H - TOP)
+  P:SetPoint("TOPLEFT", CW + 10 + RW + 10, -TOP)
   BR.name = K.text(P, 13, C.text, K.BOLD); BR.name:SetPoint("TOPLEFT", 12, -12); BR.name:SetWidth(LW - 24)
   BR.sub = K.text(P, 11, C.mute); BR.sub:SetPoint("TOPLEFT", 12, -30); BR.sub:SetWidth(LW - 24)
-  BR.lst = K.list(P, LW - 16, H - 54 - 170, {
+  BR.lst = K.list(P, LW - 16, H - TOP - 170, {
     {"Each", 100, function(l) return NS.money(l.u) end, right = true},
     {"Qty", 56, function(l) return tostring(l.q or 1) end, right = true},
     {"", 110, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
@@ -645,10 +807,12 @@ UI.addPage("browse", "Browse", function(pf, K)
 end, function() BR.refresh() end, "first")
 function BR.refresh()
   if not BR.list then return end
-  BR.catList.selected = BR.CATS[BR.cat]
-  BR.catList:SetData(BR.CATS)
+  BR.catList:SetData(BR.visible())
+  for _, b in ipairs(BR.qualBtns) do b:SetOn(BR.quals[b.q] and true or false) end
+  BR.list.sortKey, BR.list.sortDesc = BR.sortKey, BR.sortDesc
   BR.list.selected = BR.pick
-  BR.list:SetData(BR.results, not NS.ahOpen and "Open the auction house to browse it." or BR.waiting and "Searching..."
+  BR.list:SetData(BR.view(), not NS.ahOpen and "Open the auction house to browse it." or BR.waiting and "Searching..."
+    or (#BR.results > 0 and "None of these match the qualities picked" .. (BR.suffix and (" and \"" .. BR.suffix .. "\"") or "") .. ".")
     or "Type a name (or nothing, for everything) and press Search.")
   BR.go:SetUsable(NS.ahOpen, "open the auction house first")
   BR.moreBtn:SetUsable(NS.ahOpen and #BR.results > 0 and not BR.full, BR.full and "that's every result" or "search first")

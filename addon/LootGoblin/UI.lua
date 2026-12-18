@@ -308,7 +308,8 @@ local function nameOf(id)
   local n, _, q = NS.item(id)
   local it = type(id) == "string" and NS.P.item(id)
   local full = it and it.link and it.link:match("%[(.-)%]")
-  return NS.qhex(q) .. (full or n) .. "|r"
+  if not full and type(id) == "string" then full = NS.fullName(id) end
+  return NS.qhex(q) .. (full or n or "?") .. "|r"
 end
 UI.nameOf = nameOf
 -- a card with a heading on a page: returns the card and the y below the heading

@@ -94,8 +94,32 @@ function NS.keyOf(x)
     return tonumber(x:match("item:(%d+)") or x:match("^(%d+)$"))
   end
   sfx = tonumber(sfx)
-  if sfx and sfx ~= 0 then return id .. ":" .. sfx end
+  if sfx and sfx ~= 0 then
+    local key = id .. ":" .. sfx
+    local full = x:match("|h%[(.-)%]|h")
+    if full then NS.learnSuffix(key, full) end
+    return key
+  end
   return tonumber(id)
+end
+-- (2.10.0) suffix names, learned from every link and auction house name seen ("Abjurer's Bands of the Owl" teaches
+-- suffix 1234 = " of the Owl"), kept account-wide in LootGoblinDB.sfx, so a suffix key always gets its full name
+function NS.learnSuffix(key, full)
+  local db = rawget(_G, "LootGoblinDB")
+  if type(db) ~= "table" or type(key) ~= "string" or type(full) ~= "string" then return end
+  local sfx = tonumber(key:match(":(%-?%d+)$"))
+  local base = sfx and NS.item(NS.baseId(key))
+  if not (base and #full > #base and full:sub(1, #base) == base) then return end
+  db.sfx = db.sfx or {}
+  if not db.sfx[sfx] then db.sfx[sfx] = full:sub(#base + 1) end
+end
+-- an item's full name: a suffix key gets its suffix ("Abjurer's Bands of the Owl")
+function NS.fullName(key)
+  local name = NS.item(NS.baseId(key))
+  if type(key) ~= "string" or not name then return name end
+  local db = rawget(_G, "LootGoblinDB")
+  local s = type(db) == "table" and db.sfx and db.sfx[tonumber(key:match(":(%-?%d+)$"))]
+  return s and (name .. s) or name
 end
 -- the plain item id of a key
 function NS.baseId(key)

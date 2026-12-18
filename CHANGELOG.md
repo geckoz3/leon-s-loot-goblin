@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.1 (2026-12-18)
+- **Guide, reorganized:** topics down the left (Getting started first, then Window and scans, then every page in the
+  sidebar's order); pick one and its features show on the right, each name with its full description underneath
+  instead of one long list cut off at the edge.
+- **Getting started** (new topic): five steps from opening the auction house to counting your gold.
+
 ## 2.2.0 (2026-12-18)
 The glass look and theme dropdowns from Leon's Academy.
 - **Glass:** your theme's game art (its loading screen) now fills the window behind a slate shade, and the cards let

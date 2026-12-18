@@ -47,5 +47,6 @@ NS.GUIDE = {
     {"Undercut, Floor, Deal line, Duration", "How far under to post, the least you'll take, what counts as a deal, and how long auctions last."},
     {"Tooltip lines", "Turn each line on or off."},
     {"Theme", "The same themes as Leon's Academy. Shows after Reload UI."},
+    {"Edges", "Rounded or Square corners for the whole window: cards, buttons, lists and boxes. Shows after Reload UI."},
   }},
 }

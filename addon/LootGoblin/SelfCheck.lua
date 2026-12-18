@@ -92,6 +92,12 @@ add("window", "The window and every page", function()
   if #bad > 0 then return "fail", table.concat(bad, "; ") end
   return "pass", #NS.ui.order .. " pages open"
 end)
+add("look", "Theme and edges", function()
+  need(NS.kit, "the window isn't built")
+  local want = NS.cfg().edges == "square"
+  if (NS.skin.square and true or false) ~= want then return "warn", "Edges changed: Reload UI to apply" end
+  return "pass", NS.kit.theme[2] .. ", " .. (want and "square" or "rounded") .. " edges" .. (NS.skin.flat and " (shapes not loaded yet: restart the game)" or "")
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

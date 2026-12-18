@@ -217,6 +217,24 @@ areas = list(lua(L, "local o = {}; for _, a in ipairs(NS.GUIDE) do table.insert(
 check("the feature guide has an area for every sidebar page", all(p in areas for p in pages if p != "Guide"), (pages, areas))
 check("no errors in chat at the end", "couldn't" not in chat(L).lower() and ns.lastError is None, ns.lastError)
 
+# (1.1.0) Square edges: the whole window builds with no corner pictures, and outlines are 1px lines
+L3, ns3 = boot('{cfg = {edges = "square"}}')
+check("Square edges: the window builds", ns3.uiError is None, ns3.uiError)
+asked = [f for f in L3.eval("__texfiles").keys() if "\\Media\\" in f]
+check("Square edges: no rounded corner pictures asked for", not asked, asked)
+check("Square edges: the window's outline is four 1px lines", lua(L3, "return NS.ui.frame.edge.square and #NS.ui.frame.edge.lines", ns3) == 4)
+res = lua(L3, """local out = {}
+for _, k in ipairs(NS.ui.order) do local ok, e = pcall(NS.ui.open, k); if not ok or NS.ui.pages[k].failed then table.insert(out, k) end end
+local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == "look" then table.insert(out, c.status .. ":" .. tostring(c.detail)) end end
+return table.concat(out, "; ")""", ns3)
+check("Square edges: every page opens, the self-check says square", res == "pass:Undermine, square edges", res)
+lua(L, "NS.ui.open('settings'); local b = NS.ui.edgeSeg.btns[2]; b.scripts.OnClick(b)", ns)
+check("Edges setting: picking Square saves it", lua(L, "return NS.cfg().edges", ns) == "square")
+check("the reload button reads Reload to apply after an Edges change", lua(L, "return NS.ui.reloadBtn.t:GetText()", ns) == "Reload to apply")
+lua(L, "local b = NS.ui.edgeSeg.btns[1]; b.scripts.OnClick(b)", ns)
+check("back to Rounded: the button reads Reload UI again", lua(L, "return NS.ui.reloadBtn.t:GetText()", ns) == "Reload UI")
+check("Rounded is the default", lua(L, "return NS.DEFAULTS.edges", ns) == "round")
+
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")
 L2.execute("C_AuctionHouse.ReplicateItems = nil; __fire('AUCTION_HOUSE_SHOW')")

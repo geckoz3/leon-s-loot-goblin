@@ -1,7 +1,7 @@
 -- Leon's Loot Goblin: reading the auction house. WoW: Forever runs the modern auction house (C_AuctionHouse).
 --  * Full scan: C_AuctionHouse.ReplicateItems hands over every auction at once. The game allows it once every
 --    15 minutes. Every listing is read (a few thousand a frame, so the game doesn't freeze), deals are picked out
---    against Goblin worth from before this scan, then each item's day record is updated and what sold since the last full
+--    against Goblin's haul from before this scan, then each item's day record is updated and what sold since the last full
 --    scan is counted (Prices.lua).
 --  * Quick scan: an empty browse search, page by page, gives each item's lowest price and how many are listed.
 --    No 15-minute wait, but no market price: it only fills in days a full scan hasn't.
@@ -77,7 +77,7 @@ function S.full()
   NS.V(AH("ReplicateItems"))
   return true
 end
--- deal rules: a listing is a deal when it's at or under dealPct of Goblin worth and brings at least dealMin after
+-- deal rules: a listing is a deal when it's at or under dealPct of Goblin's haul and brings at least dealMin after
 -- the cut, or when a vendor pays more for it than it costs (a vendor flip)
 function S.dealOf(id, unit, qty)
   local cfg = NS.cfg()
@@ -104,7 +104,7 @@ end
 -- on Forever it can be more than a vendor really pays: Glowing Scorpid Blood says 20s 80c, yet over a thousand were
 -- listed at 16s 53c by several sellers. Nobody lists that much under what a vendor pays, so when the market says
 -- otherwise the vendor price is the wrong number and the listings aren't flips. A flip is doubted when:
---  * Goblin worth from before this scan (d.v) is already under the vendor price: it has sold under it for days, or
+--  * Goblin's haul from before this scan (d.v) is already under the vendor price: it has sold under it for days, or
 --  * at least VFLIP_N listings by other sellers are under it and they hold at least half of what others have listed.
 -- A real flip is one cheap listing, or a few, among a market that sits above what a vendor pays.
 S.VFLIP_N = 3

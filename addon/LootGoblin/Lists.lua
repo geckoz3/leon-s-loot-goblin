@@ -101,7 +101,7 @@ end
 -- you have over base; what's left is n less that.
 function LS.got(it) return math.max(0, math.min(it.n or 0, LS.have(it.key) - (it.base or 0))) end
 function LS.left(it) return math.max(0, (it.n or 0) - LS.got(it)) end
--- one of an item to buy: the lowest at the last scan or live look, else Goblin worth; and which it is
+-- one of an item to buy: the lowest at the last scan or live look, else Goblin's haul; and which it is
 function LS.each(key)
   local it = NS.P.item(key)
   if it and it.lo then return it.lo, "lowest" end
@@ -507,7 +507,7 @@ function LS.refresh()
   if l.src then table.insert(bits, "from " .. l.src .. " " .. NS.ago(l.at or l.made)) end
   local chk = LS.checking()
   if chk then table.insert(bits, chk) end
-  LS.sub:SetText(table.concat(bits, "  ·  ") .. NS.C.grey .. "   (* = Goblin worth, no lowest yet)|r")
+  LS.sub:SetText(table.concat(bits, "  ·  ") .. NS.C.grey .. "   (* = Goblin's haul, no lowest yet)|r")
   LS.items:SetData(l.items, "Nothing on this list yet. Type an item's name above, or shift-click it into the box.")
   local okN, whyN = NS.ahOpen, "open the auction house first"
   if okN and open == 0 then okN, whyN = false, "nothing left to buy" end

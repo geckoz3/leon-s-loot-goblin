@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.22.2 (2026-12-19)
+- **Crafting:** reagent names have more room (the source now says "low" for lowest), and the recipe's name shows
+  under the item only when it's different.
+- **Lists everywhere:** the "1-20 of 110 (scroll)" line no longer sits on top of the last row.
+
 ## 2.22.1 (2026-12-19)
 - **Fixed: Crafting didn't remember vendor prices** (thread, vials, flux), so those reagents stayed +?. It read the
   wrong value from the vendor (`CR.readVendor` took "usable" for "costs tokens"). Open the vendor once more after this.

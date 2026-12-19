@@ -787,9 +787,9 @@ UI.addPage("crafting", "Crafting", function(pf, K)
   CR.name = K.text(P, 13, C.text, K.BOLD); CR.name:SetPoint("TOPLEFT", 60, -16); CR.name:SetWidth(PW - 74)
   CR.sub = K.text(P, 11, C.mute); CR.sub:SetPoint("TOPLEFT", 60, -34); CR.sub:SetWidth(PW - 74)
   CR.rl = K.list(P, PW - 16, 196, {
-    {"Reagent", PW - 16 - 160, function(x) return x.n .. "  " .. UI.nameOf(x.id) end},
-    {"Each", 70, function(x) return x.each and NS.money(x.each) or (NS.C.red .. "no price|r") end, right = true},
-    {"", 60, function(x) return NS.C.grey .. (x.from == "vendor" and "vendor" or x.from == "haul" and "haul" or x.from == "lowest" and "lowest" or "") .. "|r" end},
+    {"Reagent", PW - 16 - 124, function(x) return x.n .. "  " .. UI.nameOf(x.id) end},
+    {"Each", 66, function(x) return x.each and NS.money(x.each) or (NS.C.red .. "no price|r") end, right = true},
+    {"", 40, function(x) return NS.C.grey .. (x.from == "vendor" and "vendor" or x.from == "haul" and "haul" or x.from == "lowest" and "low" or "") .. "|r" end},
   }, 20)
   CR.rl:SetPoint("TOPLEFT", 8, -62)
   CR.lines = {}
@@ -865,7 +865,9 @@ function CR.refresh()
   local s = CR.sums(rec)
   CR.icon:SetTexture(select(5, NS.item(rec.i)))
   CR.name:SetText(UI.nameOf(rec.i) or rec.n)
-  CR.sub:SetText(rec.n .. ((rec.mk or 1) ~= 1 and ("  ·  makes " .. rec.mk) or ""))
+  -- (2.22.2) the recipe's name only when it differs from what it makes
+  local plainName = tostring(UI.nameOf(rec.i) or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  CR.sub:SetText((plainName ~= rec.n and rec.n or "") .. ((rec.mk or 1) ~= 1 and ((plainName ~= rec.n and "  ·  " or "") .. "makes " .. rec.mk) or ""))
   CR.rl:SetData(s.reagents, "No reagents read.")
   CR.lines.cost:SetText(NS.money(s.cost) .. (s.missing > 0 and (NS.C.red .. string.format(" + %d with no price|r", s.missing)) or ""))
   CR.lines.haul:SetText(NS.money(s.haul))

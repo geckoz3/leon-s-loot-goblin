@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.21.1 (2026-12-19)
+- **Take auction mail moved.** The button sat at the top of the game's Inbox, over the mail list. It now sits on the
+  tab row under the mailbox, right of the Send Mail tab, where it covers nothing. It still shows only on the Inbox.
+
 ## 2.21.0 (2026-12-19)
 - **Take auction mail.** At the mailbox, one click takes the gold and items out of every auction house mail: sales,
   outbid bids coming back, and expired, cancelled and won auctions.

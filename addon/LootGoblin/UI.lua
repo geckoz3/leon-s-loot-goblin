@@ -460,12 +460,6 @@ UI.addPage("ledger", "Ledger", function(pf, K)
   UI.ledSeg = K.seg(top, {{"all", "All"}, {"sold", "Sold"}, {"bought", "Bought"}, {"posted", "Posted"}, {"expired", "Expired"}},
     function() return UI.ledgerKind end, function(v) UI.ledgerKind = v; UI.refresh() end, 72)
   UI.ledSeg:SetPoint("TOPRIGHT", -14, -10)
-  -- (2.21.0) at the mailbox: take the gold and items out of every auction house mail
-  local MP = NS.ledger.pickup
-  MP.ledBtn = K.button(top, "Take auction mail", 190, 24, true)
-  MP.ledBtn:SetPoint("TOPRIGHT", -14, -50)
-  MP.ledBtn:SetScript("OnClick", function() local ok, why = MP.start(); if not ok then NS.say(why) end end)
-  MP.sync()
   UI.ledList = K.list(pf, W, UI.BH - 94, {
     {"", 26, function(r)
       if not r.id and r.name then r.id = NS.ledger.idByName(r.name) end
@@ -550,7 +544,7 @@ UI.addPage("settings", "Settings", function(pf, K)
   -- (2.8.0) the chat lines for posts and sales
   UI.chatToggle = K.toggle(sell, "Posts and sales in chat", function() return cfg().chat ~= false end, function(v) cfg().chat = v end)
   UI.chatToggle:SetPoint("TOPLEFT", 14 + math.floor((half - 28) / 2), y)
-  UI.chatToggle.tip = "A chat line for each post (its fees and what you'd make) and each sale (what you'll get after the cut)."
+  UI.chatToggle.tip = "A chat line for each post (its fees and what you'd make), each sale (what you'll get after the cut), and each new auction house mail when you open your mailbox (sold, won, expired, cancelled, outbid)."
 
   local look = UI.section(pf, K, half + 10, 0, W - half - 10, 320, "Window and tooltip")
   y = -44

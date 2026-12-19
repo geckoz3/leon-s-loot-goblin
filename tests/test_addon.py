@@ -862,9 +862,7 @@ r = lua(L, "local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.i
 check("(2.19.0) self-check: Undercut watch passes and says what it checked", r[0] == "pass" and "checked live" in r[1], r)
 check("(2.19.0) no errors after the undercut watch", ns.lastError is None, ns.lastError)
 # ---------------------------------------------------------------- 10. self-check, closing, themes, media
-L.execute("__fire('MAIL_SHOW')")  # (2.21.0) Mail pickup checks at the mailbox
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)
-L.execute("__fire('MAIL_CLOSED')")
 st = lua(L, "for _, c in ipairs(NS.selfCheck.last.checks) do if c.id == 'ilvl' then return c.status end end", ns)
 check("self-check: item levels for gear pass", st == "pass", st)
 fails = lua(L, "local out = {}; for _, c in ipairs(NS.selfCheck.last.checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
@@ -1218,7 +1216,7 @@ r = lf("local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id ==
 check("(2.17.0) self-check: Favorites and shopping lists passes and counts what's saved", r[0] == "pass" and "1 favorites; 5 lists" in r[1] and "MakeItemKey works" in r[1], r)
 check("(2.17.0) no errors after favorites and lists", nsf.lastError is None and "error" not in fchat().lower(), nsf.lastError)
 
-# ---------------------------------------------------------------- (2.21.0) mail pickup
+# ---------------------------------------------------------------- (2.22.0) auction mail in chat (Take auction mail is gone)
 LM, nsm = boot()
 def ml(code): return lua(LM, code, nsm)
 def mchat(): return re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", chat(LM))
@@ -1229,41 +1227,33 @@ LM.execute("""__mail = {
   {"Auction House", "Auction expired: Star Ruby", 0, 28.0, nil, 1},
   {"Auction House", "Outbid on Test Blade", 75000, 29.0, nil},
   {"Auction House", "Auction cancelled: Bandit Cinch", 0, 29.0, nil, 2},
-  {"Shady", "Outbid on Test Blade", 0, 3, nil, 1, 5000},
 }
 AUCTION_OUTBID_MAIL_SUBJECT = "Outbid on %s"; AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"; AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 """)
-ok, why = ml("return NS.ledger.pickup.start()")
-check("(2.21.0) mail pickup: away from the mailbox it says to open it", not ok and "mailbox" in why, why)
-LM.execute("__fire('MAIL_SHOW'); __fire('MAIL_INBOX_UPDATE')")
-r = ml("local n, m, i = NS.ledger.pickup.sums(); return n, m, i")
-check("(2.21.0) mail pickup: 5 auction mails with 26g 50s and 4 items; Gran's letter and the cash-on-delivery one aren't counted", r == (5, 265000, 4), r)
-r = ml("local b = NS.ledger.pickup.btn; return b ~= nil, b and b.t:GetText(), b and b:IsEnabled()")
-check("(2.21.0) mail pickup: a button on the game's mailbox says what waits", r[0] and "26g 50s" in re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", str(r[1])) and "+ 4" in str(r[1]) and r[2], r)
-ml("NS.ledger.pickup.btn.scripts.OnClick(NS.ledger.pickup.btn)")
-LM.execute("__runTimers(40)")
-r = (LM.eval("__gotMoney"), LM.eval("__gotItems"), LM.eval("#__mail"), ml("return NS.ledger.pickup.Q == nil"))
-check("(2.21.0) mail pickup: one click takes every auction mail's gold (sale and outbid) and items; only Gran's and the cash-on-delivery mail stay", r == (265000, 4, 2, True), r)
-check("(2.21.0) mail pickup: chat sums it up", "mail: took 26g 50s and 4 items from 5 auction house mails" in mchat(), mchat()[-300:])
+check("(2.22.0) Take auction mail is gone: no pickup, no /goblin mail in the help", ml("return NS.ledger.pickup == nil") and "mail" not in ml("local o = {}; for _, h in ipairs(NS.HELP) do o[#o+1] = h[1] end; return table.concat(o, ',')").split(","))
+before = len(mchat())
+LM.execute("__fire('MAIL_SHOW'); __fire('MAIL_INBOX_UPDATE'); __fire('MAIL_INBOX_UPDATE')")
+out = mchat()[before:]
+check("(2.22.0) mail in chat: a sale says what it sold for and what you got after the cut", "mail: sold 20 Runecloth for 20g, 19g after the cut." in out, out)
+check("(2.22.0) mail in chat: a won auction", "mail: you won 10 Thorium Bar for 5g" in out, out)
+check("(2.22.0) mail in chat: expired and cancelled", "mail: Star Ruby expired unsold and came back." in out and "mail: your cancelled Bandit Cinch came back." in out, out)
+check("(2.22.0) mail in chat: outbid gold coming back", "mail: outbid on Test Blade; 7g 50s came back." in out, out)
+check("(2.22.0) mail in chat: several at once are summed up", "mail: 5 new auction house mails: 1 sold for 19g after the cut, 1 won, 1 expired, 1 cancelled, 1 outbid." in out, out)
+check("(2.22.0) mail in chat: each mail once though the mailbox updated twice; a letter from Gran says nothing", out.count("Runecloth") == 1 and "Cookies" not in out, out)
 kinds = ml("local out = {}; for _, r in ipairs(NS.realm().ledger) do table.insert(out, r.kind) end; return table.concat(out, ',')")
-check("(2.21.0) mail pickup: the mail was in the Ledger before it was taken", kinds == "sold,bought,expired,cancelled", kinds)
-r = ml("return select(2, NS.ledger.pickup.start())")
-check("(2.21.0) mail pickup: nothing left says so, and the button greys out", "no auction house mail" in r and not ml("return NS.ledger.pickup.btn:IsEnabled()"), r)
-LM.execute("""table.insert(__mail, {"Auction House", "Auction expired: Star Ruby", 0, 28.0, nil, 1}); table.insert(__mail, {"Auction House", "Auction expired: Linen Cloth", 0, 28.0, nil, 1}); __free = 0; __takes = 0""")
-ml("NS.ledger.pickup.start()")
-LM.execute("__runTimers(20)")
-check("(2.21.0) mail pickup: with full bags it takes no items and says why", LM.eval("__takes") == 0 and "your bags are full" in mchat()[-200:], mchat()[-200:])
-LM.execute("__free = nil")
-ml("NS.ui.open('ledger')")
-check("(2.21.0) the Ledger page has Take auction mail too", ml("return NS.ledger.pickup.ledBtn ~= nil and NS.ledger.pickup.ledBtn:IsEnabled()"))
-LM.execute("__fire('MAIL_CLOSED')")
-check("(2.21.0) the mailbox closed: the buttons grey out", ml("return NS.ledger.pickup.ledBtn:IsEnabled(), NS.ledger.pickup.open") == (False, False))
-ml("SlashCmdList.LOOTGOBLIN('mail')")
-check("(2.21.0) /goblin mail away from the mailbox says to open it", "open your mailbox first" in mchat()[-200:])
-LM.execute("__fire('MAIL_SHOW')")
-r = ml("local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == 'mail' then return c.status, c.detail end end")
-check("(2.21.0) self-check: Mail pickup passes at the mailbox and counts the auction mail", r[0] == "pass" and "2 auction mails" in r[1], r)
-check("(2.21.0) no errors after mail pickup", nsm.lastError is None and "error" not in mchat().lower(), nsm.lastError)
+check("(2.22.0) outbid mail tells chat but isn't a Ledger line", kinds == "sold,bought,expired,cancelled", kinds)
+LM.execute("__fire('MAIL_CLOSED'); __fire('MAIL_SHOW'); __fire('MAIL_INBOX_UPDATE')")
+check("(2.22.0) opening the mailbox again says nothing new", len(mchat()) == before + len(out), mchat()[before + len(out):])
+LM.execute("""for k = 1, 12 do table.insert(__mail, {"Auction House", "Auction expired: Linen Cloth", 0, 27.0 - k / 100, nil, 1}) end; __fire('MAIL_INBOX_UPDATE')""")
+out2 = mchat()[before + len(out):]
+check("(2.22.0) mail in chat: a big batch shows 8 lines, then sums up the rest", out2.count("Linen Cloth expired") == 8 and "12 new auction house mails (4 more than shown): 12 expired." in out2, out2)
+ml("NS.cfg().chat = false")
+LM.execute("""table.insert(__mail, {"Auction House", "Auction expired: Silk Cloth", 0, 26.0, nil, 1}); __fire('MAIL_INBOX_UPDATE')""")
+check("(2.22.0) Settings > Posts and sales in chat off: no mail lines, but the Ledger still counts it", "Silk Cloth" not in mchat() and "Silk Cloth" in ml("return NS.realm().ledger[#NS.realm().ledger].name"))
+ml("NS.cfg().chat = true")
+r = ml("local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == 'mailnotes' then return c.status, c.detail end end")
+check("(2.22.0) self-check: Auction mail in chat passes and finds the game's wording", r[0] == "pass" and "wording found" in r[1], r)
+check("(2.22.0) no errors after mail in chat", nsm.lastError is None and "error" not in mchat().lower(), nsm.lastError)
 
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")

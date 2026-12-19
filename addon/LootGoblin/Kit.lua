@@ -778,7 +778,8 @@ function NS.makeKit()
     rowH = rowH or 22
     local L = K.card(parent, w, h, C.deep)
     L.cols, L.data, L.off = cols, {}, 0
-    L.n = math.max(1, math.floor((h - 30) / rowH))
+    -- (2.22.2) room at the bottom for the "1-20 of 110" line, so it never sits on the last row
+    L.n = math.max(1, math.floor((h - 44) / rowH))
     L.heads = {}
     local x = 10
     for _, c in ipairs(cols) do

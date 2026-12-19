@@ -355,6 +355,12 @@ function S.search(key, cb)
   NS.V(AH("SendSearchQuery"), key, priceSort(), true)
   return true
 end
+-- (2.18.0) is this bidder you? The game names an auction's highest bidder by GUID
+function S.isMe(guid)
+  if guid == nil or guid == "" then return false end
+  local mine = NS.V(rawget(_G, "UnitGUID"), "player")
+  return mine ~= nil and guid == mine
+end
 local function answer(id, read, commodity)
   local p = S.pending[id]
   if not p then return end
@@ -363,7 +369,9 @@ local function answer(id, read, commodity)
   for _, r in ipairs(read(p.key)) do
     table.insert(out.rows, r)
     out.q, out.n = out.q + (r.q or 1), out.n + 1
-    if r.mine then
+    -- (2.18.0) a bid-only auction has no buyout: it's listed, but it isn't anyone's lowest price
+    if r.bidOnly then
+    elseif r.mine then
       if not out.mine or r.u < out.mine then out.mine = r.u end
     elseif not out.lowest or r.u < out.lowest then out.lowest = r.u end
   end
@@ -391,12 +399,19 @@ NS.on("ITEM_SEARCH_RESULTS_UPDATED", function(key)
   answer(id, function(k)
     local rows = {}
     local n = NS.V(AH("GetNumItemSearchResults"), k) or 0
+    local seen = {n = 0, minBid = 0, bidder = 0}
+    S.bidSeen = seen
     for i = 1, n do
       local r = NS.V(AH("GetItemSearchResultInfo"), k, i)
       local q = r and (r.quantity or 1) or 1
-      if r and r.buyoutAmount then
-        table.insert(rows, {u = math.floor(r.buyoutAmount / math.max(1, q) + 0.5), q = q, mine = r.containsOwnerItem,
-          auctionID = r.auctionID, buyout = r.buyoutAmount})
+      if r then seen.n = seen.n + 1; if r.minBid then seen.minBid = seen.minBid + 1 end; if r.bidder then seen.bidder = seen.bidder + 1 end end
+      -- (2.18.0) bids: the least the next bid can be (minBid), the bid on it now (bidAmount) and whether it's yours
+      -- (bidder against your GUID). An auction with only a bid (no buyout) is listed too, priced by its next bid.
+      if r and (r.buyoutAmount or r.minBid) then
+        local each = r.buyoutAmount or r.minBid
+        table.insert(rows, {u = math.floor(each / math.max(1, q) + 0.5), q = q, mine = r.containsOwnerItem,
+          auctionID = r.auctionID, buyout = r.buyoutAmount, minBid = r.minBid, bid = r.bidAmount,
+          myBid = S.isMe(r.bidder), bidOnly = r.buyoutAmount == nil or nil})
       end
     end
     return rows
@@ -461,6 +476,12 @@ function B.start(d)
     NS.emit("LG_BUY")
     return true
   end
+  if d.bid then
+    -- (2.18.0) a bid on one auction picked on Browse: the first click shows the bid, the second places it
+    B.state = {deal = d, kind = "bid", step = "confirm", id = id, q = d.q or 1, auctionID = d.auctionID, unit = d.u, total = d.bid}
+    NS.emit("LG_BUY")
+    return true
+  end
   if d.auctionID and d.buyout then
     -- (2.0.0) an auction picked on Browse: its listing is live already, so the first click goes straight to Confirm
     B.state = {deal = d, kind = "item", step = "confirm", id = id, q = d.q or 1, auctionID = d.auctionID, unit = d.u, total = d.buyout}
@@ -509,6 +530,11 @@ function B.confirm()
   local ok, err
   if st.kind == "commodity" then ok, err = pcall(AH("ConfirmCommoditiesPurchase"), st.id, st.q)
   else ok, err = pcall(AH("PlaceBid"), st.auctionID, st.total) end
+  if ok and st.kind == "bid" then
+    -- (2.18.0) the game confirms a bid with BID_ADDED (or, for a bid at the buyout, AUCTION_HOUSE_PURCHASE_COMPLETED);
+    -- a client that says neither mustn't leave the button on Bidding... for good
+    NS.later(10, function() if B.state == st and st.step == "buying" then B.state = nil; NS.emit("LG_BUY"); NS.emit("LG_BOUGHT", st.deal) end end)
+  end
   if not ok then B.reset("the game refused the purchase: " .. tostring(err)); return false end
   NS.emit("LG_BUY")
   return true
@@ -533,6 +559,14 @@ local function bought()
     NS.emit("LG_BOUGHT", st.deal)
     return
   end
+  if st.kind == "bid" then
+    B.state = nil
+    NS.say(string.format("you bid %s on %s%s. If someone bids more, the auction house mails your gold back.",
+      NS.money(st.total), st.q > 1 and (st.q .. " ") or "", (NS.item(st.id))))
+    NS.emit("LG_BUY")
+    NS.emit("LG_BOUGHT", st.deal)
+    return
+  end
   local deals = NS.realm().deals
   for i = #deals, 1, -1 do if deals[i] == st.deal then table.remove(deals, i) end end
   B.state = nil
@@ -544,6 +578,10 @@ NS.on("COMMODITY_PURCHASE_SUCCEEDED", function() if B.state and B.state.kind == 
 NS.on("COMMODITY_PURCHASE_FAILED", function() if B.state and B.state.kind == "commodity" then B.reset("the purchase failed: someone may have bought them first") end end)
 NS.on("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
   local st = B.state
-  if st and st.kind == "item" and (auctionID == nil or auctionID == st.auctionID) then bought() end
+  if st and (st.kind == "item" or st.kind == "bid") and (auctionID == nil or auctionID == st.auctionID) then bought() end
+end)
+NS.on("BID_ADDED", function()
+  local st = B.state
+  if st and st.kind == "bid" and st.step == "buying" then bought() end
 end)
 NS.on("AUCTION_HOUSE_CLOSED", function() if B.state then B.state = nil; NS.emit("LG_BUY") end end)

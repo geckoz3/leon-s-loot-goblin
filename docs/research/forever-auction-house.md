@@ -1,7 +1,7 @@
 # WoW: Forever's auction house, for addons
 
 What Loot Goblin assumes about the client, where each assumption comes from, and how to confirm it. Update this when
-the self-check, a screenshot or a source settles something. Last checked 2026-12-18.
+the self-check, a screenshot or a source settles something. Last checked 2026-12-19.
 
 ## Known
 
@@ -21,6 +21,8 @@ the self-check, a screenshot or a source settles something. Last checked 2026-12
 | Replicate quantities | **seen 2026-12-18:** some stackable goods come out of the full scan priced per stack with quantity 1 (Stormwind Brie at 5g instead of 12s). Each full scan is now checked against a quick scan; the self-check "scanrows" line reports the raw count field | self-check "scanrows" warns that every sampled listing reports 1 |
 | Vendor prices | **settled 2026-12-18 (in game):** the game's own sell price is right, the built-in data's isn't always: Glowing Scorpid Blood vendors for about 11s in game (its tooltip) and is 20s 80c in the data. During a full scan most items aren't loaded, so the data's price was used. Vendor flips now use only the game's price (`S.gameVendor`, `S.confirmVendor`). (2.16.0) Every price the game reports is saved (`LootGoblinDB.vendor`) and a background loader asks for the rest with `C_Item.RequestLoadItemDataByID`, read on `GET_ITEM_INFO_RECEIVED(itemID, success)` | - |
 | Item loading | **unconfirmed (2.16.0):** `C_Item.RequestLoadItemDataByID` answers with `GET_ITEM_INFO_RECEIVED(itemID, success)` like retail, `success` false for an item that doesn't exist, and 8 asks every 0.25 s (at most 40 unanswered) is gentle enough for Forever's server | self-check "vendor" shows many "never answered" and few saved after a scan; a disconnect right after a full scan |
+| Bids | **unconfirmed (2.18.0):** gear search results (`GetItemSearchResultInfo`) carry `minBid` (the least next bid, whole auction; none on a buyout-only auction, which takes no bids), `bidAmount` (the bid on it now) and `bidder` (the highest bidder's GUID, matched against `UnitGUID("player")`), like retail; an auction may have no `buyoutAmount` (bids only). `PlaceBid(auctionID, amount)` under the buyout is a bid, answered with `BID_ADDED`; at the buyout it buys the auction (`AUCTION_HOUSE_PURCHASE_COMPLETED`). Stackable goods (commodities) take no bids. Without an answer in 10 s Browse stops waiting | self-check "bids" reads 0 listings with a next bid even on items with bids (Bid stays grey); Bid stays on Bidding... for 10 s |
+| Starting bid | **unconfirmed (2.18.0):** `PostItem(item, duration, quantity, bid, buyout)` takes a starting bid each as its 4th value, under the buyout, and a nil buyout posts an auction that only takes bids, like retail. `PostCommodity` takes no bid | the post is refused in chat, or the auction shows no bid in My auctions |
 | Cut | 5% of the sale | Ledger's cut differs from 5% of the price |
 | Factions | each faction has its own auction house (data is kept per realm and faction) | the same prices under both factions |
 | Buying | commodities: `StartCommoditiesPurchase`, then `COMMODITY_PRICE_UPDATED`, then `ConfirmCommoditiesPurchase` on a click; items: `PlaceBid(auctionID, buyout)` on a click, then `AUCTION_HOUSE_PURCHASE_COMPLETED` | Buy stays on Checking..., or Confirm errors in chat |

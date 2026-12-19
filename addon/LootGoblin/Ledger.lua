@@ -152,8 +152,10 @@ function L.sayPosted(p)
   local gross = p.unit * p.q
   local cut = math.floor(gross * NS.P.CUT + 0.5)
   local dep = p.deposit or 0
-  NS.say(string.format("posted %s%s at %s%s. Fees: deposit %s (back if it sells) and the 5%% cut %s. If it sells you make %s.",
-    p.q > 1 and (p.q .. " ") or "", p.name or "?", NS.money(p.unit), p.q > 1 and " each" or "",
+  -- (2.18.0) a starting bid: bids open there (with no buyout, the price is the starting bid)
+  local bid = p.bid and (p.bidOnly and (", bids only, from " .. NS.money(p.bid)) or (", bids from " .. NS.money(p.bid))) or ""
+  NS.say(string.format("posted %s%s at %s%s%s. Fees: deposit %s (back if it sells) and the 5%% cut %s. If it sells you make %s.",
+    p.q > 1 and (p.q .. " ") or "", p.name or "?", NS.money(p.unit), p.q > 1 and " each" or "", bid,
     NS.money(dep), NS.money(cut), NS.money(gross - cut)))
 end
 -- the game's sold message as a pattern: "A buyer has been found for your auction of (.+)%."

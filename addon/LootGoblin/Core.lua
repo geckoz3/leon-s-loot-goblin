@@ -461,14 +461,14 @@ NS.HELP = {
   {"", "open or close the window"},
   {"scan", "full scan of the auction house (once every 15 minutes)"},
   {"quick", "quick scan: lowest price of everything listed"},
-  {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"}, {"lists", "open Shopping lists"},
+  {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"}, {"lists", "open Shopping lists"}, {"crafting", "open Crafting"},
   {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"charts", "open Charts"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
   {"price <item>", "an item's prices in chat (shift-click it in)"},
   {"fav <item>", "make an item a favorite, or not (shift-click it in)"},
   {"selftest", "run the self-check, then /reload to save it"},
   {"reset", "put the window back in the middle"},
 }
-local PAGES = {lists = "shopping", shopping = "shopping", charts = "charts", deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
+local PAGES = {crafting = "crafting", craft = "crafting", lists = "shopping", shopping = "shopping", charts = "charts", deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
 function NS.slash(msg)
   msg = tostring(msg or "")
   local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")

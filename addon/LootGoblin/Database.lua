@@ -519,3 +519,361 @@ function LK.hook()
   end
 end
 NS.on("PLAYER_LOGIN", function() LK.hook() end)
+
+-- ---------------------------------------------------------------- (2.20.0) Crafting: cost to craft against Goblin's haul
+-- The recipes come from the game's profession window: open one (Tailoring, Alchemy...) and every recipe it lists is
+-- read and kept, for each character (LootGoblinDB.crafts["Name-Realm"][profession] = {at, recipes = {[name] =
+-- {n, i = item made, mk = how many one craft makes, r = {itemID, count, ...}}}}). A window shows only what's filtered,
+-- so reading adds and updates, never removes. Linked windows (someone else's recipes) are left alone.
+-- Each reagent costs the least of its lowest at your last scan (else Goblin's haul) and what a vendor sells it for
+-- (LootGoblinDB.vbuy, read whenever you open a vendor). Profit is what one craft's items fetch at Goblin's haul after the
+-- 5% cut, less the reagents.
+local CR = {sortKey = "profit", sortDesc = true}
+NS.craft = CR
+local function linkId(l) return type(l) == "string" and tonumber(l:match("item:(%d+)")) or nil end
+function CR.store()
+  local db = NS.DB()
+  db.crafts = type(db.crafts) == "table" and db.crafts or {}
+  return db.crafts
+end
+function CR.me() return (NS.V(UnitName, "player") or "?") .. "-" .. NS.realmName() end
+function CR.linked()
+  local T = rawget(_G, "C_TradeSkillUI")
+  local function yes(f) if type(f) ~= "function" then return false end local ok, v = pcall(f); return ok and v and true or false end
+  return yes(T and T.IsTradeSkillLinked) or yes(T and T.IsTradeSkillGuild) or yes(rawget(_G, "IsTradeSkillLinked"))
+end
+local function keep(prof, rec)
+  if not (prof and rec.n and rec.i) then return false end
+  local mine = CR.store()[CR.me()] or {}
+  CR.store()[CR.me()] = mine
+  local p = mine[prof] or {recipes = {}}
+  mine[prof] = p
+  p.at = NS.now()
+  p.recipes[rec.n] = rec
+  return true
+end
+local function call(f, ...) if type(f) ~= "function" then return nil end return select(2, pcall(f, ...)) end
+-- read the open profession window; returns how many recipes were read
+function CR.scan()
+  if CR.linked() then CR.lastWhy = "someone else's window"; return 0 end
+  local got = 0
+  -- the original game's trade skill window
+  local G = _G
+  if type(rawget(G, "GetTradeSkillLine")) == "function" and type(rawget(G, "GetNumTradeSkills")) == "function" then
+    local prof = call(G.GetTradeSkillLine)
+    if type(prof) == "string" and prof ~= "" and prof ~= "UNKNOWN" then
+      for i = 1, tonumber(call(G.GetNumTradeSkills)) or 0 do
+        local ok, name, kind = pcall(G.GetTradeSkillInfo, i)
+        if ok and name and kind ~= "header" and kind ~= "subheader" then
+          local rec = {n = name, i = linkId(call(G.GetTradeSkillItemLink, i)), r = {}}
+          local ok2, lo, hi = pcall(G.GetTradeSkillNumMade, i)
+          lo, hi = ok2 and tonumber(lo) or 1, ok2 and tonumber(hi) or nil
+          rec.mk = (hi and hi > lo) and (lo + hi) / 2 or lo
+          for j = 1, tonumber(call(G.GetTradeSkillNumReagents, i)) or 0 do
+            local ok3, _, _, need = pcall(G.GetTradeSkillReagentInfo, i, j)
+            local rid = linkId(call(G.GetTradeSkillReagentItemLink, i, j))
+            if rid then table.insert(rec.r, rid); table.insert(rec.r, ok3 and tonumber(need) or 1) end
+          end
+          if keep(prof, rec) then got = got + 1 end
+        end
+      end
+    end
+  end
+  -- the original game's craft window (Enchanting there): only what makes an item counts
+  if type(rawget(G, "GetCraftDisplaySkillLine")) == "function" and type(rawget(G, "GetNumCrafts")) == "function" then
+    local prof = call(G.GetCraftDisplaySkillLine)
+    if type(prof) == "string" and prof ~= "" then
+      for i = 1, tonumber(call(G.GetNumCrafts)) or 0 do
+        local ok, name, _, kind = pcall(G.GetCraftInfo, i)
+        if ok and name and kind ~= "header" then
+          local rec = {n = name, i = linkId(call(G.GetCraftItemLink, i)), mk = 1, r = {}}
+          for j = 1, tonumber(call(G.GetCraftNumReagents, i)) or 0 do
+            local ok3, _, _, need = pcall(G.GetCraftReagentInfo, i, j)
+            local rid = linkId(call(G.GetCraftReagentItemLink, i, j))
+            if rid then table.insert(rec.r, rid); table.insert(rec.r, ok3 and tonumber(need) or 1) end
+          end
+          if keep(prof, rec) then got = got + 1 end
+        end
+      end
+    end
+  end
+  -- the modern profession window
+  local T = rawget(G, "C_TradeSkillUI")
+  if got == 0 and type(T) == "table" and T.GetAllRecipeIDs and T.GetRecipeInfo then
+    local prof
+    local info = call(T.GetBaseProfessionInfo)
+    if type(info) == "table" then prof = info.professionName or info.parentProfessionName end
+    -- older modern clients name it through GetTradeSkillLine (skill line id first, then the name)
+    if not prof and T.GetTradeSkillLine then prof = select(3, pcall(T.GetTradeSkillLine)) end
+    local ids = call(T.GetAllRecipeIDs)
+    if type(prof) == "string" and type(ids) == "table" then
+      for _, rid in ipairs(ids) do
+        local ri = call(T.GetRecipeInfo, rid)
+        if type(ri) == "table" and ri.learned and ri.name then
+          local rec = {n = ri.name, r = {}, mk = 1}
+          local sc = T.GetRecipeSchematic and call(T.GetRecipeSchematic, rid, false)
+          if type(sc) == "table" then
+            rec.i = sc.outputItemID
+            if sc.quantityMin then rec.mk = (sc.quantityMax and sc.quantityMax > sc.quantityMin) and (sc.quantityMin + sc.quantityMax) / 2 or sc.quantityMin end
+            for _, slot in ipairs(sc.reagentSlotSchematics or {}) do
+              local first = slot.reagents and slot.reagents[1]
+              if first and first.itemID then table.insert(rec.r, first.itemID); table.insert(rec.r, slot.quantityRequired or 1) end
+            end
+          end
+          rec.i = rec.i or linkId(ri.hyperlink)
+          if keep(prof, rec) then got = got + 1 end
+        end
+      end
+    end
+  end
+  CR.lastScan, CR.lastWhy = got, nil
+  if got > 0 then NS.emit("LG_CRAFT") end
+  return got
+end
+for _, e in ipairs({"TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "CRAFT_SHOW", "CRAFT_UPDATE"}) do
+  NS.on(e, function()
+    if CR.waiting then return end
+    CR.waiting = true
+    NS.later(0.5, function() CR.waiting = nil; CR.scan() end)
+  end)
+end
+-- ---------------------------------------------------------------- what vendors sell, read at any vendor
+-- LootGoblinDB.vbuy[itemID] = price of one, for goods a vendor always has (unlimited, bought with gold)
+function CR.vbuy()
+  local db = NS.DB()
+  db.vbuy = type(db.vbuy) == "table" and db.vbuy or {}
+  return db.vbuy
+end
+function CR.readVendor()
+  local G = _G
+  local n = tonumber(call(rawget(G, "GetMerchantNumItems"))) or 0
+  local got = 0
+  for i = 1, n do
+    local ok, _, _, price, qty, avail, _, ext = pcall(G.GetMerchantItemInfo, i)
+    local id = tonumber(call(rawget(G, "GetMerchantItemID"), i)) or linkId(call(rawget(G, "GetMerchantItemLink"), i))
+    if ok and id and type(price) == "number" and price > 0 and avail == -1 and not ext then
+      CR.vbuy()[id] = math.ceil(price / math.max(1, tonumber(qty) or 1))
+      got = got + 1
+    end
+  end
+  CR.vendorRead = got
+  return got
+end
+NS.on("MERCHANT_SHOW", function() NS.later(0.3, CR.readVendor) end)
+NS.on("MERCHANT_UPDATE", function() CR.readVendor() end)
+-- ---------------------------------------------------------------- the sums
+-- one reagent: its price each and where it's from ("lowest", "haul", "vendor"), or nil
+function CR.price(id)
+  local it = NS.P.item(id)
+  local ah, from = it and it.lo, "lowest"
+  if not ah then ah, from = NS.P.value(id), "haul" end
+  local v = CR.vbuy()[id]
+  if v and (not ah or v <= ah) then return v, "vendor" end
+  return ah, ah and from or nil
+end
+-- a recipe's sums: {cost, missing (reagents with no price), haul (what one craft fetches), net (after the cut), profit, pct}
+function CR.sums(rec)
+  local s = {cost = 0, missing = 0, reagents = {}}
+  for k = 1, #rec.r, 2 do
+    local id, n = rec.r[k], rec.r[k + 1]
+    local each, from = CR.price(id)
+    table.insert(s.reagents, {id = id, n = n, each = each, from = from})
+    if each then s.cost = s.cost + each * n else s.missing = s.missing + 1 end
+  end
+  local v = NS.P.value(rec.i)
+  if v then
+    s.haul = math.floor(v * (rec.mk or 1) + 0.5)
+    s.net = NS.P.net(s.haul)
+    if s.missing == 0 then
+      s.profit = s.net - s.cost
+      s.pct = s.cost > 0 and math.floor(s.profit / s.cost * 100 + 0.5) or nil
+    end
+  end
+  return s
+end
+-- the professions read, as {char, prof, label}: yours first
+function CR.profs()
+  local out, me = {}, CR.me()
+  for char, profs in pairs(CR.store()) do
+    for prof in pairs(profs) do
+      local who = char:match("^([^%-]+)") or char
+      table.insert(out, {char = char, prof = prof, label = prof .. (char == me and "" or (" (" .. who .. ")")), mine = char == me})
+    end
+  end
+  table.sort(out, function(a, b) if a.mine ~= b.mine then return a.mine end; if a.prof ~= b.prof then return a.prof < b.prof end; return a.char < b.char end)
+  return out
+end
+-- the recipes of the profession picked, with their sums, sorted
+function CR.rows()
+  local pick = CR.pick
+  local p = pick and CR.store()[pick.char] and CR.store()[pick.char][pick.prof]
+  local out = {}
+  if not p then return out end
+  for _, rec in pairs(p.recipes) do
+    local s = CR.sums(rec)
+    local name = UI.nameOf(rec.i) or rec.n
+    table.insert(out, {rec = rec, key = rec.i, s = s, name = name, plain = name:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()})
+  end
+  local k, desc = CR.sortKey, CR.sortDesc
+  local function v(r)
+    if k == "name" then return r.plain elseif k == "cost" then return r.s.missing == 0 and r.s.cost or nil
+    elseif k == "haul" then return r.s.haul elseif k == "pct" then return r.s.pct else return r.s.profit end
+  end
+  for i, r in ipairs(out) do r.sv, r.order = v(r), i end
+  table.sort(out, function(a, b)
+    local x, y = a.sv, b.sv
+    if x == y then return a.plain < b.plain end
+    if x == nil then return false elseif y == nil then return true end
+    if desc then return x > y end
+    return x < y
+  end)
+  return out
+end
+function CR.sortBy(k)
+  if CR.sortKey == k then CR.sortDesc = not CR.sortDesc else CR.sortKey, CR.sortDesc = k, k ~= "name" end
+  CR.refresh()
+end
+-- put one recipe's reagents on the shopping list, for n crafts
+function CR.toList(rec, n)
+  local LS = NS.lists
+  if not (LS and rec) then return false, "pick a recipe first" end
+  n = math.max(1, math.floor(tonumber(n) or 1))
+  local l = LS.curOrNew()
+  local added = 0
+  for k = 1, #rec.r, 2 do
+    local ok = LS.add(l, rec.r[k], rec.r[k + 1] * n)
+    if ok then added = added + 1 end
+  end
+  return true, string.format("%d reagents for %d %s on %s.", added, n, n == 1 and "craft" or "crafts", l.name)
+end
+-- ---------------------------------------------------------------- Crafting page
+local function signed(c)
+  if not c then return NS.C.grey .. "-|r" end
+  return (c >= 0 and NS.C.green or NS.C.red .. "-") .. NS.money(math.abs(c)) .. "|r"
+end
+CR.signed = signed
+UI.addPage("crafting", "Crafting", function(pf, K)
+  local C = K.C
+  local W, H = UI.BW, UI.BH
+  local PW = 270
+  local LW = W - PW - 10
+  -- the professions read, as chips (up to 8)
+  local top = K.card(pf, LW, 44)
+  top:SetPoint("TOPLEFT")
+  CR.chips = {}
+  for i = 1, 8 do
+    local b = K.button(top, "", 10, 24)
+    b:SetScript("OnClick", function(self) CR.pick = self.prof; CR.sel = nil; CR.refresh() end)
+    b:Hide()
+    CR.chips[i] = b
+  end
+  CR.none = K.text(top, 12, C.mute); CR.none:SetPoint("LEFT", 14, 0); CR.none:SetWidth(LW - 28)
+  CR.none:SetText("Open a profession window (Tailoring, Alchemy...): its recipes show here with what they cost and fetch.")
+  CR.list = K.list(pf, LW, H - 54, {
+    {"", 26, function(r) return r.key end, icon = true},
+    {"Makes", LW - 346, function(r) return r.name .. ((r.rec.mk or 1) ~= 1 and (NS.C.grey .. "  x" .. r.rec.mk .. "|r") or "") end, sort = "name"},
+    {"Cost", 76, function(r) return NS.money(r.s.cost > 0 and r.s.cost or nil) .. (r.s.missing > 0 and (NS.C.red .. " +?|r") or "") end, right = true, sort = "cost"},
+    {"Goblin's haul", 90, function(r) return NS.money(r.s.haul) end, right = true, sort = "haul"},
+    {"Profit", 84, function(r) return signed(r.s.profit) end, right = true, sort = "profit"},
+    {"Margin", 54, function(r) return r.s.pct and (r.s.pct .. "%") or "" end, right = true, sort = "pct"},
+  }, 22, function(r) CR.sel = r.rec.n; CR.refresh() end, function(k) CR.sortBy(k) end)
+  CR.list:SetPoint("TOPLEFT", 0, -54)
+  CR.list.chosen = function(r) return r.rec.n == CR.sel end
+  -- the recipe picked: its reagents and the sums
+  local P = K.card(pf, PW, H)
+  P:SetPoint("TOPLEFT", LW + 10, 0)
+  CR.icon = K.icon(P, 36); CR.icon:SetPoint("TOPLEFT", 14, -14)
+  CR.name = K.text(P, 13, C.text, K.BOLD); CR.name:SetPoint("TOPLEFT", 60, -16); CR.name:SetWidth(PW - 74)
+  CR.sub = K.text(P, 11, C.mute); CR.sub:SetPoint("TOPLEFT", 60, -34); CR.sub:SetWidth(PW - 74)
+  CR.rl = K.list(P, PW - 16, 196, {
+    {"Reagent", PW - 16 - 160, function(x) return x.n .. "  " .. UI.nameOf(x.id) end},
+    {"Each", 70, function(x) return x.each and NS.money(x.each) or (NS.C.red .. "no price|r") end, right = true},
+    {"", 60, function(x) return NS.C.grey .. (x.from == "vendor" and "vendor" or x.from == "haul" and "haul" or x.from == "lowest" and "lowest" or "") .. "|r" end},
+  }, 20)
+  CR.rl:SetPoint("TOPLEFT", 8, -62)
+  CR.lines = {}
+  local L = {{"cost", "Cost to craft"}, {"haul", "Goblin's haul"}, {"net", "After the 5% cut"}, {"profit", "Profit"}}
+  for i, x in ipairs(L) do
+    local l = K.text(P, 12, C.mute); l:SetPoint("TOPLEFT", 14, -268 - (i - 1) * 20); l:SetText(x[2])
+    local v = K.text(P, 12, C.text); v:SetPoint("TOPRIGHT", -14, -268 - (i - 1) * 20); v:SetJustifyH("RIGHT"); v:SetWidth(PW - 140)
+    CR.lines[x[1]] = v
+  end
+  CR.note = K.text(P, 10, C.mute); CR.note:SetPoint("TOPLEFT", 14, -352); CR.note:SetWidth(PW - 28); CR.note:SetWordWrap(true)
+  local nl = K.label(P, "Crafts"); nl:SetPoint("BOTTOMLEFT", 14, 82)
+  local nh = CreateFrame("Frame", nil, P); nh:SetSize(60, 24); nh:SetPoint("BOTTOMLEFT", 14, 54)
+  K.dress(nh, C.deep, 1, C.edge, 8)
+  local nb = CreateFrame("EditBox", nil, nh)
+  nb:SetPoint("TOPLEFT", 8, -2); nb:SetPoint("BOTTOMRIGHT", -8, 2)
+  nb:SetFont(K.FONT, 13, ""); nb:SetAutoFocus(false); nb:SetText("1")
+  if nb.SetNumeric then nb:SetNumeric(true) end
+  nb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  nb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  CR.nBox = nb
+  CR.listBtn = K.button(P, "Reagents to list", PW - 28 - 70, 24)
+  CR.listBtn:SetPoint("BOTTOMLEFT", 84, 54)
+  CR.listBtn.tip = "Puts this recipe's reagents on your shopping list, enough for Crafts crafts."
+  CR.listBtn:SetScript("OnClick", function()
+    local ok, msg = CR.toList(CR.selRec(), CR.nBox:GetText())
+    NS.say(msg)
+  end)
+  CR.find = K.button(P, "Find in the auction house", PW - 28, 28, true)
+  CR.find:SetPoint("BOTTOMLEFT", 14, 14)
+  CR.find:SetScript("OnClick", function()
+    local rec = CR.selRec()
+    if not rec then return end
+    local ok, why = NS.findInAH((NS.item(rec.i))); if not ok then NS.say(why) end
+  end)
+end, function() CR.refresh() end, "auctions")
+function CR.selRec()
+  local pick = CR.pick
+  local p = pick and CR.store()[pick.char] and CR.store()[pick.char][pick.prof]
+  return p and CR.sel and p.recipes[CR.sel] or nil
+end
+function CR.refresh()
+  if not CR.list then return end
+  local profs = CR.profs()
+  -- keep the profession picked when it's still there, else the first
+  local keepPick
+  for _, x in ipairs(profs) do if CR.pick and x.char == CR.pick.char and x.prof == CR.pick.prof then keepPick = x end end
+  CR.pick = keepPick or profs[1]
+  local x0 = 10
+  for i, b in ipairs(CR.chips) do
+    local x = profs[i]
+    if x then
+      b.prof = x
+      b:SetLabel(x.label)
+      local w = math.max(70, math.floor(b.t:GetStringWidth() or (#x.label * 7)) + 20)
+      b:SetSize(w, 24); b:ClearAllPoints(); b:SetPoint("LEFT", x0, 0)
+      x0 = x0 + w + 6
+      b:SetOn(CR.pick and x.char == CR.pick.char and x.prof == CR.pick.prof)
+      b:Show()
+    else b:Hide() end
+  end
+  CR.none:SetShown(#profs == 0)
+  CR.list.sortKey, CR.list.sortDesc = CR.sortKey, CR.sortDesc
+  local rows = CR.rows()
+  CR.list:SetData(rows, #profs == 0 and "No recipes yet. Open a profession window and they appear here." or "This profession has no recipes that make an item.")
+  if not CR.selRec() and rows[1] then CR.sel = rows[1].rec.n end
+  local rec = CR.selRec()
+  if not rec then
+    CR.name:SetText("Pick a recipe"); CR.sub:SetText(""); CR.icon:SetTexture(nil); CR.rl:SetData({})
+    for _, v in pairs(CR.lines) do v:SetText("") end
+    CR.note:SetText(""); CR.listBtn:SetUsable(false, "pick a recipe first"); CR.find:SetUsable(false, "pick a recipe first")
+    return
+  end
+  local s = CR.sums(rec)
+  CR.icon:SetTexture(select(5, NS.item(rec.i)))
+  CR.name:SetText(UI.nameOf(rec.i) or rec.n)
+  CR.sub:SetText(rec.n .. ((rec.mk or 1) ~= 1 and ("  ·  makes " .. rec.mk) or ""))
+  CR.rl:SetData(s.reagents, "No reagents read.")
+  CR.lines.cost:SetText(NS.money(s.cost) .. (s.missing > 0 and (NS.C.red .. string.format(" + %d with no price|r", s.missing)) or ""))
+  CR.lines.haul:SetText(NS.money(s.haul))
+  CR.lines.net:SetText(NS.money(s.net))
+  CR.lines.profit:SetText(signed(s.profit) .. (s.pct and (NS.C.grey .. "  " .. s.pct .. "%|r") or ""))
+  CR.note:SetText(not s.haul and "No Goblin's haul for what it makes yet: scan the auction house." or s.missing > 0
+    and "Some reagents have no price: scan the auction house, or open the vendor that sells them." or
+    "Reagents at your last scan's lowest (else Goblin's haul) or a vendor's price, whichever is less.")
+  CR.listBtn:SetUsable(#rec.r > 0, "no reagents")
+  CR.find:SetUsable(true)
+end
+NS.on("LG_CRAFT", function() if UI.current == "crafting" then UI.refresh() end end)

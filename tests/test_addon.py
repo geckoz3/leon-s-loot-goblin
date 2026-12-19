@@ -79,7 +79,7 @@ for _, c in ipairs({"", "", "lists", "fav", "fav bogus", "deals", "sell", "aucti
 return table.concat(out, "; ")''', ns)
 check("every page opens and every slash command runs", res == "", res)
 check("sidebar order", list(lua(L, "return NS.ui.order", ns).values()) ==
-      ["browse", "shopping", "overview", "deals", "sell", "auctions", "ledger", "database", "charts", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
+      ["browse", "shopping", "overview", "deals", "sell", "auctions", "crafting", "ledger", "database", "charts", "guide", "settings"], list(lua(L, "return NS.ui.order", ns).values()))
 check("scanning away from the auction house says why", "open the auction house first" in chat(L), chat(L)[-300:])
 check("no errors in chat after login and every page", "error" not in chat(L).lower() and ns.lastError is None, ns.lastError)
 
@@ -766,6 +766,66 @@ L.execute("__fire('CHAT_MSG_SYSTEM', 'A buyer has been found for your auction of
 check("Settings off: no chat lines for sales", len(chat(L)) == n)
 lua(L, "NS.cfg().chat = true", ns)
 
+# ---------------------------------------------------------------- (2.20.0) crafting: cost to craft against Goblin's haul
+def crl(code): return lua(L, "local CR = NS.craft\n" + code, ns)
+def strip(t): return re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", str(t))
+L.execute(r"""
+local function lk(id) return "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r" end
+__ts = {{"Cloth", "header"}, {"Bolt of Runecloth", "optimal", 14048, {14047, 4}}, {"Runecloth Bag", "medium", 14046, {14048, 5, 14341, 1}},
+  {"Mystery Robe", "easy", 14100, {14048, 2, 99999, 1}}}
+GetTradeSkillLine = function() return "Tailoring", 260, 300 end
+GetNumTradeSkills = function() return #__ts end
+GetTradeSkillInfo = function(i) return __ts[i][1], __ts[i][2] end
+GetTradeSkillItemLink = function(i) return __ts[i][3] and lk(__ts[i][3]) end
+GetTradeSkillNumMade = function(i) return 1, 1 end
+GetTradeSkillNumReagents = function(i) return __ts[i][4] and #__ts[i][4] / 2 or 0 end
+GetTradeSkillReagentInfo = function(i, j) return "r", nil, __ts[i][4][j * 2], 0 end
+GetTradeSkillReagentItemLink = function(i, j) return lk(__ts[i][4][j * 2 - 1]) end
+GetMerchantNumItems = function() return 2 end
+GetMerchantItemInfo = function(i) if i == 1 then return "Rune Thread", 1, 2000, 1, -1, true, false end return "Rare Pattern", 1, 50000, 1, 1, true, false end
+GetMerchantItemID = function(i) return i == 1 and 14341 or 14500 end
+""")
+crl("local d = NS.day(); for _, k in ipairs({1, 2}) do NS.P.item(14048, true).d[d - k] = {40000, 40000, 100, 10, 1, 1}; NS.P.item(14046, true).d[d - k] = {300000, 300000, 10, 4, 1, 1} end; NS.P.cache[14048], NS.P.cache[14046] = nil, nil; NS.P.saw(14047, 9000, 100)")
+L.execute("__fire('TRADE_SKILL_SHOW'); __fire('TRADE_SKILL_UPDATE'); __runTimers(5)")
+r = crl("local p = CR.store()['Leon-Forever'].Tailoring; local n = 0; for _ in pairs(p.recipes) do n = n + 1 end; local b = p.recipes['Runecloth Bag']; return n, b.i, b.r[1], b.r[2], b.r[3], b.r[4], b.mk")
+check("(2.20.0) crafting: opening a profession window reads its recipes (not the header): what each makes and its reagents", r == (3, 14046, 14048, 5, 14341, 1, 1), r)
+L.execute("__fire('MERCHANT_SHOW'); __runTimers(3)")
+r = crl("return CR.vbuy()[14341], CR.vbuy()[14500], CR.price(14341)")
+check("(2.20.0) crafting: a vendor's prices are saved for goods it always has (not one it has 1 of)", r == (2000, None, 2000, "vendor"), r)
+r = crl("local v = NS.P.value(14048); local e = CR.price(14047); local b = CR.store()['Leon-Forever'].Tailoring.recipes; local s = CR.sums(b['Runecloth Bag']); local t = CR.sums(b['Bolt of Runecloth']); return v, e, s.cost, s.haul, s.net, s.profit, t.cost, t.profit")
+v, e = r[0], r[1]
+check("(2.20.0) crafting: a bag costs 5 bolts at their Goblin's haul plus the thread a vendor sells; profit is its haul after the cut less that",
+      r[2] == 5 * v + 2000 and r[4] == int(r[3] * 0.95) and r[5] == r[4] - r[2], r)
+check("(2.20.0) crafting: a bolt costs 4 Runecloth at the lowest at your last scan (90s)", e == 9000 and r[6] == 36000 and r[7] == int(v * 0.95) - 36000, r)
+crl("CR.vbuy()[14047] = 5000")
+check("(2.20.0) crafting: a vendor's price wins when it's less than the auction house's", crl("return CR.price(14047)") == (5000, "vendor"))
+crl("CR.vbuy()[14047] = nil")
+lua(L, "NS.ui.open('crafting')", ns)
+r = crl("local out = {}; for _, x in ipairs(CR.list.data) do table.insert(out, x.rec.n) end; return table.concat(out, ','), CR.chips[1].t:GetText(), CR.chips[1]:IsShown(), CR.chips[2]:IsShown()")
+check("(2.20.0) Crafting page: Tailoring's chip; most profit first, the recipe with an unpriced reagent last", r == ("Runecloth Bag,Bolt of Runecloth,Mystery Robe", "Tailoring", True, False), r)
+r = crl("CR.list.off = 0; CR.list:Draw(); local row = CR.list.rows[3]; return row.cells[3]:GetText(), row.cells[5]:GetText()")
+check("(2.20.0) Crafting page: an unpriced reagent shows +? on the cost and no profit", "+?" in strip(r[0]) and strip(r[1]) == "-", r)
+r = crl("return CR.name:GetText(), #CR.rl.data, CR.lines.profit:GetText()")
+check("(2.20.0) Crafting page: the most profitable recipe is picked, with its 2 reagents and its profit", r[1] == 2 and "Runecloth Bag" in str(r[0]) and strip(r[2]) != "", r)
+lua(L, "NS.craft.sortBy('name')", ns)
+check("(2.20.0) Crafting page: sort by name", strip(crl("local o = {}; for _, x in ipairs(CR.list.data) do table.insert(o, x.name) end; return table.concat(o, ',')")).startswith("Bolt of Runecloth,Brightcloth Robe"), crl("local o = {}; for _, x in ipairs(CR.list.data) do table.insert(o, x.name) end; return table.concat(o, ',')"))
+lua(L, "NS.craft.sortBy('profit')", ns)
+crl("CR.nBox:SetText('3'); CR.listBtn.scripts.OnClick(CR.listBtn)")
+r = crl("local it = NS.lists.onCur(14048); local th = NS.lists.onCur(14341); return it and it.n, th and th.n")
+check("(2.20.0) Reagents to list: 3 bags' reagents (15 bolts, 3 thread) go on the shopping list", r == (15, 3), r)
+crl("CR.store()['Alt-Forever'] = {Alchemy = {at = 1, recipes = {}}}")
+crl("CR.refresh()")
+r = crl("return CR.chips[1].t:GetText(), CR.chips[2].t:GetText()")
+check("(2.20.0) another character's profession says whose it is; yours come first", r == ("Tailoring", "Alchemy (Alt)"), r)
+L.execute("IsTradeSkillLinked = function() return true end")
+check("(2.20.0) someone else's (linked) window is never read", crl("return CR.scan()") == 0)
+L.execute("IsTradeSkillLinked = nil")
+lua(L, "NS.ui.show('overview'); SlashCmdList.LOOTGOBLIN('crafting')", ns)
+check("(2.20.0) /goblin crafting opens Crafting", lua(L, "return NS.ui.current", ns) == "crafting")
+r = lua(L, "local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == 'crafting' then return c.status, c.detail end end", ns)
+check("(2.20.0) self-check: Crafting recipes passes and counts what's read", r[0] == "pass" and "3 recipes" in r[1], r)
+L.execute("__fire('MERCHANT_CLOSED')")
+check("(2.20.0) no errors after crafting", ns.lastError is None, ns.lastError)
 # ---------------------------------------------------------------- (2.19.0) undercut watch, Cancel and Repost
 def strip(t): return re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", str(t))
 lua(L, "NS.ui.open('auctions'); NS.sell.watch()", ns)
@@ -805,7 +865,7 @@ check("(2.19.0) no errors after the undercut watch", ns.lastError is None, ns.la
 run = lua(L, "local r = NS.selfCheck.run(); return r.counts.fail, r.counts.pass", ns)
 st = lua(L, "for _, c in ipairs(NS.selfCheck.last.checks) do if c.id == 'ilvl' then return c.status end end", ns)
 check("self-check: item levels for gear pass", st == "pass", st)
-fails = lua(L, "local out = {}; for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
+fails = lua(L, "local out = {}; for _, c in ipairs(NS.selfCheck.last.checks) do if c.status ~= 'pass' then table.insert(out, c.id .. ': ' .. tostring(c.detail)) end end; return table.concat(out, '; ')", ns)
 check("self-check passes at the auction house", run[0] == 0 and fails == "", fails)
 ch = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'charts' then return c.status, c.detail end end", ns)
 lk = lua(L, "for _, c in ipairs(LootGoblinCheckDB.runs[1].checks) do if c.id == 'link' then return c.status, c.detail end end", ns)

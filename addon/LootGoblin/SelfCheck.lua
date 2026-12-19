@@ -359,16 +359,20 @@ add("crafting", "Crafting recipes", function()
   if recipes == 0 then return "warn", detail .. ". Open a profession window, then run the self-check again" end
   return "pass", detail
 end)
--- (2.21.0) mail pickup: the mail calls it needs, and what's waiting in the auction house's mail now
-add("mail", "Mail pickup", function()
-  local MP = NS.ledger.pickup
-  need(MP and MP.start, "no mail pickup in this build")
-  need(MP.open, "open your mailbox, then run the self-check again")
-  local missing = {}
-  for _, f in ipairs({"TakeInboxMoney", "TakeInboxItem", "GetInboxItem"}) do if type(rawget(_G, f)) ~= "function" then table.insert(missing, f) end end
-  if #missing > 0 then return "fail", "no " .. table.concat(missing, ", ") end
-  local n, money, items = MP.sums()
-  return "pass", string.format("%d auction mails: %s and %d items waiting; %d free bag slots", n, NS.money(money), items, MP.freeSlots())
+-- (2.22.0) auction mail in chat: the outbid wording, and a line made for each kind of mail
+add("mailnotes", "Auction mail in chat", function()
+  local L = NS.ledger
+  need(L.mailLine, "no auction mail in chat in this build")
+  local miss = {}
+  for _, g in ipairs({"AUCTION_SOLD_MAIL_SUBJECT", "AUCTION_OUTBID_MAIL_SUBJECT", "AUCTION_WON_MAIL_SUBJECT", "AUCTION_EXPIRED_MAIL_SUBJECT", "AUCTION_REMOVED_MAIL_SUBJECT"}) do
+    if type(rawget(_G, g)) ~= "string" then table.insert(miss, g) end
+  end
+  for _, k in ipairs({"sold", "bought", "expired", "cancelled", "outbid"}) do
+    if not L.mailLine({k, nil, "Linen Cloth", 1, 100, 5}) then return "fail", "no chat line for " .. k end
+  end
+  local on = NS.cfg().chat ~= false and "on" or "off (Settings)"
+  if #miss > 0 then return "warn", "chat lines " .. on .. "; the game has no " .. table.concat(miss, ", ") .. " (English wording used)" end
+  return "pass", "chat lines " .. on .. "; the game's auction mail wording found"
 end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()

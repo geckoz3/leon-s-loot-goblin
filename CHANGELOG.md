@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.22.0 (2026-12-19)
+- **Auction mail in chat.** Open your mailbox and each new auction house mail gets a line in chat: what sold and what
+  you got after the cut, what you won, what expired or was cancelled and came back, and outbid gold coming back.
+  - Several mails at once end with one line that sums them up ("5 new auction house mails: 3 sold for 52g after the
+    cut, 2 expired"). A big batch shows the first 8 and counts the rest. Each mail is said once, never again.
+  - **Settings > Posts and sales in chat** turns these lines off with the others.
+- **Take auction mail is gone**, from the mailbox, the Ledger page and `/goblin mail`: the game's own mailbox already
+  takes all your mail.
+- **Self-check:** "Auction mail in chat" replaces "Mail pickup": whether the game names its auction mail the way the
+  lines expect.
+
 ## 2.21.1 (2026-12-19)
 - **Take auction mail moved.** The button sat at the top of the game's Inbox, over the mail list. It now sits on the
   tab row under the mailbox, right of the Send Mail tab, where it covers nothing. It still shows only on the Inbox.

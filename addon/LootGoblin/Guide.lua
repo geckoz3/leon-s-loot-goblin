@@ -71,7 +71,7 @@ NS.GUIDE = {
     {"Starting bid", "Gear only, beside Price each: buyers can bid from there up, or buy it out at Price each. Leave it empty for buyout only; leave Price each empty instead for an auction that only takes bids."},
     {"Right-click", "At the auction house, right-click an item in your bags: Sell opens with it picked and its price checked."},
     {"Deposit", "The deposit and what you get after the auction house's cut, before you post."},
-    {"In chat", "Each post says its fees (the deposit, back if it sells, and the 5% cut) and what you make if it sells. Each sale says what you'll get after the cut and your session's total. Settings turns it off."},
+    {"In chat", "Each post says its fees (the deposit, back if it sells, and the 5% cut) and what you make if it sells. Each sale says what you'll get after the cut and your session's total, and the auction house's mail says what it brought when you open your mailbox. Settings turns it off."},
   }},
   {"My auctions", "Your auctions and who undercut them.", {
     {"Undercut watch", "Opening My auctions at the auction house looks up each item you have up, live: Undercut means another seller asks less than you now. Chat says how many are undercut. Check now looks again. A lowest marked * is from your last scan."},
@@ -88,7 +88,7 @@ NS.GUIDE = {
   {"Ledger", "Your auction house history on this realm.", {
     {"Sold and Bought", "From the auction house's mail: open your mailbox to bring them in."},
     {"Posted, Expired, Cancelled", "What you posted here, and what came back."},
-    {"Take auction mail", "At the mailbox, beside the Send Mail tab under the game's mailbox (or here, or /goblin mail): one click takes the gold and items out of every auction house mail, sales, outbid bids, expired, cancelled and won auctions. Mail from players and cash-on-delivery mail are left alone; it stops when your bags are full."},
+    {"Mail in chat", "Open your mailbox and each new auction house mail gets a chat line: what sold and what you got after the cut, what you won, what expired or was cancelled, and outbid gold coming back. Several at once end with a line that sums them up. Settings > Posts and sales in chat turns it off."},
   }},
   {"Database", "Every item, built in or scanned.", {
     {"Search", "Type part of a name: every item in the built-in data, plus every suffix variant you've scanned. Empty: your priced items, most valuable first. The x at the right of the box empties it."},

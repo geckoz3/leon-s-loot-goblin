@@ -58,6 +58,13 @@ function L.readMail(i)
     local name = p and subject:match(p)
     if name then return {kind, idByName(name), name, 1, 0, 0, nil, sent}, L.sig(kind, name, 0, 1) end
   end
+  -- (2.22.0) outbid: your gold back. Only for the chat notice; it isn't a Ledger line
+  local ob = pat(rawget(_G, "AUCTION_OUTBID_MAIL_SUBJECT") or "Outbid on %s")
+  local name = ob and subject:match(ob)
+  local m = tonumber(money) or 0
+  if name and m > 0 then
+    return {"outbid", idByName(name), name, 1, m, 0, nil, sent}, L.sig("outbid", name, m, 1)
+  end
   return nil
 end
 function L.sig(kind, name, total, q) return table.concat({kind, tostring(name), tostring(total), tostring(q)}, "|") end
@@ -68,7 +75,7 @@ L.NEAR = 1800
 function L.scanMail()
   local n = NS.V(GetInboxNumItems) or 0
   local seen = NS.realm().seen
-  local used, added = {}, 0
+  local used, added, fresh = {}, 0, {}
   for i = 1, n do
     local rec, sig = L.readMail(i)
     if rec then
@@ -82,11 +89,15 @@ function L.scanMail()
       if match then used[sig][match] = true
       else
         table.insert(had, rec[8]); used[sig][#had] = true
-        L.add(rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], rec[8])
-        added = added + 1
+        if rec[1] ~= "outbid" then
+          L.add(rec[1], rec[2], rec[3], rec[4], rec[5], rec[6], rec[7], rec[8])
+          added = added + 1
+        end
+        table.insert(fresh, rec)
       end
     end
   end
+  L.mailNotes(fresh)
   -- mails long gone
   local cut = NS.now() - (L.MAILDAYS + 5) * 86400
   for k, list in pairs(seen) do
@@ -279,150 +290,39 @@ function L.itemStats(id)
   return sold, sold > 0 and math.floor(total / sold + 0.5) or nil, expired
 end
 
--- ---------------------------------------------------------------- (2.21.0) mail pickup
--- Take auction mail: at the mailbox, one click takes the gold and items out of every auction house mail (sales,
--- outbid refunds, expired, cancelled and won auctions), one mail at a time, newest index first so the ones left keep
--- their place. Each mail is read into the Ledger first. Mail from players, and mail with cash on delivery, is left
--- alone; it stops when your bags are full. The button sits on the game's mailbox, on the Ledger page, and /goblin mail.
-local MP = {}
-L.pickup = MP
-local function subjectPat(name, fallback) return pat(rawget(_G, name) or fallback) end
-function MP.patterns()
-  return {pat(rawget(_G, "AUCTION_EXPIRED_MAIL_SUBJECT") or "Auction expired: %s"),
-    pat(rawget(_G, "AUCTION_REMOVED_MAIL_SUBJECT") or "Auction cancelled: %s"),
-    subjectPat("AUCTION_OUTBID_MAIL_SUBJECT", "Outbid on %s"),
-    subjectPat("AUCTION_WON_MAIL_SUBJECT", "Auction won: %s"),
-    subjectPat("AUCTION_SOLD_MAIL_SUBJECT", "Auction successful: %s")}
+-- ---------------------------------------------------------------- (2.22.0) auction mail in chat
+-- Each auction house mail that's new to the Ledger gets a chat line when the mailbox shows it: sold (what you got after
+-- the cut), won, expired, cancelled and outbid (your gold back). Up to L.NOTE_MAX lines, then one line sums up the rest
+-- and the whole batch. Settings > "Posts and sales in chat" turns it off with the other chat lines.
+L.NOTE_MAX = 8
+function L.mailLine(r)
+  local kind, name, q, total, fee = r[1], r[3] or "?", tonumber(r[4]) or 1, tonumber(r[5]) or 0, tonumber(r[6]) or 0
+  local what = (q > 1 and (q .. " ") or "") .. name
+  if kind == "sold" then
+    return string.format("mail: sold %s for %s, %s after the cut.", what, NS.money(total), NS.money(total - fee))
+  elseif kind == "bought" then return string.format("mail: you won %s for %s; it's in the mail.", what, NS.money(total))
+  elseif kind == "expired" then return string.format("mail: %s expired unsold and came back.", what)
+  elseif kind == "cancelled" then return string.format("mail: your cancelled %s came back.", what)
+  elseif kind == "outbid" then return string.format("mail: outbid on %s; %s came back.", what, NS.money(total)) end
 end
--- is mail i from the auction house? (its invoice, or a subject in the game's auction wording) and what's in it
-function MP.read(i)
-  local _, _, sender, subject, money, cod, _, hasItem = NS.V(GetInboxHeaderInfo, i)
-  if not subject then return nil end
-  local typ = NS.V(rawget(_G, "GetInboxInvoiceInfo"), i)
-  local ah = typ == "seller" or typ == "buyer"
-  if not ah then for _, p in ipairs(MP.patterns()) do if p and subject:match(p) then ah = true; break end end end
-  if not ah or (tonumber(cod) or 0) > 0 then return nil end
-  return {i = i, money = tonumber(money) or 0, items = tonumber(hasItem) or (hasItem and 1 or 0), subject = subject}
-end
--- every auction house mail with something left in it
-function MP.list()
-  local out = {}
-  for i = 1, NS.V(GetInboxNumItems) or 0 do
-    local m = MP.read(i)
-    if m and (m.money > 0 or m.items > 0) then table.insert(out, m) end
+function L.mailNotes(list)
+  if #list == 0 or NS.cfg().chat == false then return end
+  for k, r in ipairs(list) do
+    if k > L.NOTE_MAX then break end
+    local line = L.mailLine(r)
+    if line then NS.say(line) end
   end
-  return out
-end
-function MP.sums()
-  local money, items = 0, 0
-  local list = MP.list()
-  for _, m in ipairs(list) do money, items = money + m.money, items + m.items end
-  return #list, money, items
-end
-function MP.freeSlots()
-  local f = NS.api("Container", "GetContainerNumFreeSlots") or rawget(_G, "GetContainerNumFreeSlots")
-  if not f then return 99 end
-  local n = 0
-  for bag = 0, (NUM_BAG_SLOTS or 4) do n = n + (tonumber((NS.V(f, bag))) or 0) end
-  return n
-end
--- the first attachment still in mail i
-function MP.attachment(i)
-  local max = rawget(_G, "ATTACHMENTS_MAX_RECEIVE") or 16
-  for a = 1, max do
-    local name = NS.V(rawget(_G, "GetInboxItem"), i, a)
-    if name then return a end
+  if #list < 2 then return end
+  local n, net = {}, 0
+  for _, r in ipairs(list) do
+    n[r[1]] = (n[r[1]] or 0) + 1
+    if r[1] == "sold" then net = net + (tonumber(r[5]) or 0) - (tonumber(r[6]) or 0) end
   end
-  return nil
-end
-function MP.start()
-  if not MP.open then return false, "open your mailbox first" end
-  if MP.Q then return false, "already taking the mail" end
-  if not (rawget(_G, "TakeInboxMoney") and rawget(_G, "TakeInboxItem")) then return false, "this client can't take mail for an addon" end
-  L.scanMail()
-  if #MP.list() == 0 then return false, "no auction house mail with gold or items in it" end
-  MP.Q = {money = 0, items = 0, mails = {}, tries = {}}
-  NS.emit("LG_MAIL")
-  MP.step()
-  return true
-end
-function MP.stop(why)
-  local q = MP.Q
-  if not q then return end
-  MP.Q = nil
-  local n = 0
-  for _ in pairs(q.mails) do n = n + 1 end
-  NS.say(string.format("mail: took %s and %d %s from %d auction house %s%s.", NS.money(q.money), q.items, q.items == 1 and "item" or "items",
-    n, n == 1 and "mail" or "mails", why and (" (" .. why .. ")") or ""))
-  NS.emit("LG_MAIL")
-end
--- one action: the gold of the last auction mail, else one of its items. The next step waits for the mailbox to change
--- (or a second).
-function MP.step()
-  local q = MP.Q
-  if not q then return end
-  if not MP.open then return MP.stop("the mailbox closed") end
-  local list = MP.list()
-  local m
-  for k = #list, 1, -1 do
-    local x = list[k]
-    local sig = x.subject .. "|" .. x.money .. "|" .. x.items
-    if (q.tries[sig] or 0) < 3 then m = x; q.cur = sig; q.tries[sig] = (q.tries[sig] or 0) + 1; break end
+  local parts = {}
+  if n.sold then table.insert(parts, string.format("%d sold for %s after the cut", n.sold, NS.money(net))) end
+  for _, x in ipairs({{"bought", "won"}, {"expired", "expired"}, {"cancelled", "cancelled"}, {"outbid", "outbid"}}) do
+    if n[x[1]] then table.insert(parts, n[x[1]] .. " " .. x[2]) end
   end
-  if not m then return MP.stop() end
-  local ok
-  if m.money > 0 then
-    ok = pcall(TakeInboxMoney, m.i)
-    if ok then q.money = q.money + m.money end
-  else
-    if MP.freeSlots() == 0 then return MP.stop("your bags are full") end
-    local a = MP.attachment(m.i)
-    if a then
-      ok = pcall(TakeInboxItem, m.i, a)
-      if ok then q.items = q.items + 1 end
-    end
-  end
-  q.mails[m.subject .. "|" .. m.i] = true
-  local token = {}
-  q.token = token
-  NS.later(1, function() if MP.Q == q and q.token == token then q.token = nil; MP.step() end end)
-  NS.emit("LG_MAIL")
+  local more = #list > L.NOTE_MAX and string.format(" (%d more than shown)", #list - L.NOTE_MAX) or ""
+  NS.say(string.format("mail: %d new auction house mails%s: %s.", #list, more, table.concat(parts, ", ")))
 end
-NS.on("MAIL_INBOX_UPDATE", function()
-  local q = MP.Q
-  if q and q.token then q.token = nil; NS.later(0.3, MP.step) end
-  NS.emit("LG_MAIL")
-end)
-NS.on("MAIL_SHOW", function() MP.open = true; MP.button(); NS.emit("LG_MAIL") end)
-NS.on("MAIL_CLOSED", function() MP.open = false; if MP.Q then MP.stop("the mailbox closed") end; NS.emit("LG_MAIL") end)
--- the button on the game's mailbox (its inbox), made the first time the mailbox opens
-function MP.button()
-  local inbox = rawget(_G, "InboxFrame") or rawget(_G, "MailFrame")
-  if MP.btn or not inbox or not NS.makeKit then MP.sync(); return end
-  local K = NS.makeKit()
-  local b = K.button(inbox, "Take auction mail", 150, 24, true)
-  -- (2.21.1) on the tab row under the mailbox, right of Send Mail, so it covers none of the mail list
-  local tab = rawget(_G, "MailFrameTab2")
-  if tab then b:SetPoint("LEFT", tab, "RIGHT", 6, 0)
-  else b:SetPoint("TOPRIGHT", rawget(_G, "MailFrame") or inbox, "BOTTOMRIGHT", 0, -4) end
-  b:SetFrameStrata("HIGH")
-  b:SetScript("OnClick", function() local ok, why = MP.start(); if not ok then NS.say(why) end end)
-  MP.btn = b
-  MP.sync()
-end
--- the buttons' labels: how much gold and how many items wait, or how far it's got
-function MP.sync()
-  local q = MP.Q
-  local n, money, items = 0, 0, 0
-  if MP.open then n, money, items = MP.sums() end
-  local label = q and "Taking..." or (n > 0 and ("Take " .. NS.money(money, true) .. (items > 0 and (" + " .. items) or "")) or "Take auction mail")
-  local tip = string.format("Takes the gold and items out of every auction house mail: sales, outbid bids, expired, cancelled and won auctions. Mail from players is left alone.%s",
-    n > 0 and string.format("\n%d auction mails: %s and %d items.", n, NS.money(money), items) or "")
-  for _, b in ipairs({MP.btn, MP.ledBtn}) do
-    if b then
-      b:SetLabel(label); b.tip = tip
-      b:SetUsable(MP.open and not q and n > 0, not MP.open and "open your mailbox first" or q and "taking the mail now" or "no auction mail with gold or items in it")
-    end
-  end
-end
-NS.on("LG_MAIL", function() MP.sync() end)

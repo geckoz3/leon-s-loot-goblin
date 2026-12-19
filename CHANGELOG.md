@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.2 (2026-12-19)
+- **CurseForge.** Leon's Loot Goblin now has its own CurseForge project, so new versions can be downloaded and kept
+  up to date from there. Nothing changes in game: your saved data and settings stay as they are.
+
 ## 2.17.1 (2026-12-19)
 - **Goblin worth is now Goblin's haul.** Same price, a name with more goblin in it: what an item really sells for,
   from sales seen between full scans (or the asking price until 3 sales are seen). It sits beside **Snatch at**,

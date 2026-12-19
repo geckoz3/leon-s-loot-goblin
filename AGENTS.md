@@ -11,7 +11,7 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
 ## Layout and flow
 
 - Addon load order (TOC): `Data.lua`, `Core.lua`, `Prices.lua`, `Scan.lua`, `Ledger.lua`, `Kit.lua`, `UI.lua`,
-  `Sell.lua`, `Database.lua`, `Tooltip.lua`, `Guide.lua`, `SelfCheck.lua`. Files share one namespace table (`NS`).
+  `Sell.lua`, `Database.lua`, `Lists.lua`, `Tooltip.lua`, `Guide.lua`, `SelfCheck.lua`. Files share one namespace table (`NS`).
 - `Data.lua` (`NS.DATA`): built by `tools/build_data.py` from wow-classic-items (MIT) and `tools/disenchant.json`
   (ours). Never edit it by hand: change the tool or the JSON and rebuild. Items are packed strings read on demand.
 - `Database.lua` (`NS.db`): the item data (`DB.get`), search, disenchanting (`DB.deRule`, `DB.deValue`), the
@@ -38,6 +38,11 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   (`NS.browse`), Sell and My auctions.
 - `Sell.lua` (`NS.sell`): bag items, the posting price (`SL.suggest`), posting, your auctions and cancelling, and
   right-click to sell (`SL.fromBag`, hooked after `C_Container.UseContainerItem` and `AuctionHouseFrame:SetPostItem`).
+- `Lists.lua` (`NS.lists`, 2.17.0): favorites (`LootGoblinDB.favs`, Browse's Favorites category is `BR.FAV` in
+  `Sell.lua`) and shopping lists (`LootGoblinDB.lists`, the Shopping lists page), account-wide. A list item keeps
+  `base`, how many you had when it went on, so bought = what you have now over base (`LS.got`, `LS.left`). `LS.check`
+  looks up items' listings one at a time. Adds `IsFavorite`, `SetShoppingList`, `OpenShoppingList` and
+  `GetShoppingList` to `LootGoblin.API.v1` (Leon's Academy's Skill-Up Helper sends its lists here).
 - `Tooltip.lua` (`NS.tip`): the tooltip lines. `Guide.lua`: `NS.GUIDE`. `SelfCheck.lua`: `/goblin selftest`.
 
 ## Rules that bite
@@ -62,7 +67,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
   self-check or a screenshot confirms it; note it in `docs/research/forever-auction-house.md`.
 - Media corner sizes are 4, 8 and 12 only (`SK.snap`); a test fails on any other picture. Square edges
   (`cfg.edges`, `SK.square`) draw flat fills and `SK.lines` outlines instead: anything new must look right in both.
-- Leon's Academy reads prices through `LootGoblin.API.v1`: keep its three calls' names and answers, or version a v2.
+- Leon's Academy reads prices through `LootGoblin.API.v1` and sends shopping lists through it: keep every call's name
+  and answers (add new calls, don't change old ones), or version a v2.
 - **A chart's series has holes** (days without a scan are nil), so `#` can't give its length: pass the day count
   (`opt.labels` or `opt.n`) and loop to it.
 - Lua 5.1 limits: 200 locals and 60 upvalues per function. Keep state in tables (`UI.*`, `SL.*`), not new locals.

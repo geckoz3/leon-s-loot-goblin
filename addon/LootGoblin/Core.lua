@@ -461,13 +461,14 @@ NS.HELP = {
   {"", "open or close the window"},
   {"scan", "full scan of the auction house (once every 15 minutes)"},
   {"quick", "quick scan: lowest price of everything listed"},
-  {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"},
+  {"deals", "open Deals"}, {"sell", "open Sell"}, {"auctions", "open My auctions"}, {"lists", "open Shopping lists"},
   {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"charts", "open Charts"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
   {"price <item>", "an item's prices in chat (shift-click it in)"},
+  {"fav <item>", "make an item a favorite, or not (shift-click it in)"},
   {"selftest", "run the self-check, then /reload to save it"},
   {"reset", "put the window back in the middle"},
 }
-local PAGES = {charts = "charts", deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
+local PAGES = {lists = "shopping", shopping = "shopping", charts = "charts", deals = "deals", sell = "sell", auctions = "auctions", ledger = "ledger", database = "database", db = "database", settings = "settings", guide = "guide", overview = "overview"}
 function NS.slash(msg)
   msg = tostring(msg or "")
   local cmd, rest = msg:match("^%s*(%S*)%s*(.-)%s*$")
@@ -484,6 +485,12 @@ function NS.slash(msg)
     local i = NS.P.info(id)
     NS.say(string.format("%s: snatch at %s, Goblin worth %s, lowest %s (%s), %d listed", select(2, NS.item(id)) or NS.item(id),
       NS.money(i.buy), NS.money(i.sell), NS.money(i.lo), NS.ago(i.seen), i.q or 0))
+  elseif cmd == "fav" or cmd == "favorite" then
+    -- (2.17.0) the item shift-clicked in: a favorite, or not any more
+    local key = NS.keyOf(rest) or tonumber(rest)
+    if key == nil or not NS.lists then NS.say("shift-click an item after /goblin fav"); return end
+    local on = NS.lists.toggleFav(key)
+    NS.say((NS.fullName(key) or NS.item(NS.baseId(key))) .. (on and " is a favorite now (Browse > Favorites)." or " is no longer a favorite."))
   elseif cmd == "selftest" then if NS.selfCheck and NS.selfCheck.run then NS.selfCheck.run() end
   elseif cmd == "reset" then
     NS.cfg().pos = nil

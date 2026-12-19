@@ -112,6 +112,13 @@ C_Item = {
     __uncached[id] = nil
     C_Timer.After(0, function() __fire("GET_ITEM_INFO_RECEIVED", id, __items[id] ~= nil) end)
   end,
+  -- (2.17.0) how many you have: the bags, and with includeBank the bank too (__bank = {[itemID] = count})
+  GetItemCount = function(id, bank)
+    local n = 0
+    for _, b in pairs(__bags) do for _, s in pairs(b) do if s.itemID == id then n = n + (s.stackCount or 1) end end end
+    if bank and __bank then n = n + (__bank[id] or 0) end
+    return n
+  end,
 }
 TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) __tipHook = fn end}
 

@@ -270,6 +270,46 @@ add("vendor", "Vendor prices from the game", function()
   if n == 0 then return "warn", "nothing saved yet: open your bags or run a scan, then the self-check again. " .. detail end
   return "pass", detail
 end)
+-- (2.17.0) favorites and shopping lists: what's saved, and two game calls not confirmed on Forever yet: the item
+-- count with the bank (GetItemCount(id, true), what a list counts as bought) and MakeItemKey (a favorite's live look)
+add("lists", "Favorites and shopping lists", function()
+  local LS = NS.lists
+  need(LS and LS.have and LS.itemKey, "no favorites or shopping lists in this build")
+  local nItems, nOpen = 0, 0
+  for _, l in ipairs(LS.all()) do
+    local n, open = LS.sums(l)
+    nItems, nOpen = nItems + n, nOpen + open
+  end
+  local base = string.format("%d favorites; %d lists, %d items, %d still to buy", LS.favCount(), #LS.all(), nItems, nOpen)
+  -- the game's count (bags and bank) against the bags counted slot by slot, for the first item in your bags
+  local f = (C_Item and C_Item.GetItemCount) or rawget(_G, "GetItemCount")
+  local slots, info = NS.api("Container", "GetContainerNumSlots"), NS.api("Container", "GetContainerItemInfo")
+  local id, bags = nil, 0
+  for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for slot = 1, NS.V(slots, bag) or 0 do
+      local i = NS.V(info, bag, slot)
+      if type(i) == "table" and type(i.itemID) == "number" then
+        if not id then id = i.itemID end
+        if i.itemID == id then bags = bags + (i.stackCount or 1) end
+      end
+    end
+  end
+  local cnt
+  if not f then cnt = "no GetItemCount: counting bags only (the bank isn't counted)"
+  elseif not id then cnt = "bags empty: count not checked"
+  else
+    local all, only = NS.V(f, id, true), NS.V(f, id)
+    if type(all) ~= "number" then return "fail", base .. "; GetItemCount gave nothing for item " .. id end
+    if all < bags then return "fail", string.format("%s; GetItemCount says %d of item %d with the bank, your bags hold %d", base, all, id, bags) end
+    cnt = string.format("item %d: %d in bags, the game counts %d without the bank and %d with it", id, bags, only or -1, all)
+  end
+  local mk = NS.api("AuctionHouse", "MakeItemKey")
+  local k = mk and NS.V(mk, id or 2589)
+  local key = not mk and "no MakeItemKey: favorites use a made-up item key"
+    or (type(k) == "table" and k.itemID and "MakeItemKey works") or "MakeItemKey gave nothing"
+  local status = (f and mk and type(k) == "table") and "pass" or "warn"
+  return status, base .. "; " .. cnt .. "; " .. key
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

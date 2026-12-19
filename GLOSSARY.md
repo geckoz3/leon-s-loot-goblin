@@ -50,6 +50,11 @@ The words the addon, its code, commits and our conversations use. Use these; don
 - **Take over**: Loot Goblin is the auction house window (the game's is hidden). **Beside it**: the game's window with
   Loot Goblin docked on its right. **Game window**: the header button that switches between them.
 - **Browse**: Loot Goblin's Buy tab: search, results, an item's **listings**, buying.
+- **Favorite** (2.17.0): an item you starred (Favorite on Browse or the Database, `/goblin fav`). **Favorites** is
+  Browse's category for them: their last prices, a search by name, and Refresh to look each one up now.
+- **Shopping list** (2.17.0): a named list of items to buy (the Shopping lists page). **To buy**: how many you wanted;
+  **Got**: what you've gained since it went on the list (bags and bank); **Left**: what's still to buy. The **current
+  list** is the one picked on Shopping lists; Browse's Add to list and Next item use it.
 - **Ledger**: your auction house history on this realm: Sold, Bought, Posted, Cancelled, Expired.
 - **Auction house** (in code `realm`): a realm and faction, `Realm-Faction`. Each has its own prices and ledger.
 - **Soft Slate**: the look from Leon's Academy 3.0: rounded slate cards, Inter, the theme's colour through the slate.

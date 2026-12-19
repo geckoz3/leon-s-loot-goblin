@@ -1,5 +1,43 @@
 # Changelog
 
+## 2.17.0 (2026-12-19)
+- **Favorites.** Keep the items you watch in one place.
+  - **Favorite** sits over an item's listings on Browse and on the Database's item card: click it to make the item a
+    favorite (the button lights up), click again to take it off. `/goblin fav` with an item shift-clicked in does the
+    same from chat. Favorites are kept for your whole account, on every realm.
+  - **Favorites** is a new category on Browse, second after All. Pick it and the results are your favorites, with
+    their lowest price and count from your last scan, sorted and filtered like any search.
+  - **Search your favorites:** with Favorites picked, the search box searches only your favorites by name (it says
+    "Search your favorites..."). It works away from the auction house too.
+  - **Refresh** on Favorites looks up every favorite's listings now, one after another, and updates their prices.
+    Picking one opens its listings and Buy, as for any result.
+- **Shopping lists**, a new page under Browse. Lists of what to buy, that count down as you buy.
+  - **Lists:** type a name and press **New**; **Rename** and **Delete** (two clicks) work on the list picked. Click
+    a list to see it. Lists are kept for your whole account.
+  - **Add an item:** type its name (or shift-click it into the box), how many, and press **Add** or Enter. A name
+    that fits several items isn't guessed: it asks for the whole name or a shift-click. With no list yet, a list
+    called Shopping list is made. Click an item on the list to put its name and number back in the box; change the
+    number and press Add to change how many to buy, or 0 to take it off. The **x** on a row takes it off too.
+  - **To buy, Got, Left:** each item remembers how many you had when it went on the list, so **Got** counts what
+    you've gained since in your bags and bank (the bank once you've opened it) and **Left** what's still to buy. Buy,
+    loot or craft and the list counts down by itself.
+  - **Each and Cost:** the lowest price at your last scan (Goblin worth, marked *, when there's none yet) and what
+    the ones left would cost. The top line adds up the list.
+  - **Find** opens that item on Browse; **Buy next** opens the next item with some left. Either way, How many is set
+    to what's left for stackable goods, and Browse says how many are left under the price.
+  - **Check prices** looks up the listings of every item with some left, one after another, for today's prices.
+- **On Browse,** over the listings, beside **Favorite**: **Add to list** puts the picked item on your current
+  shopping list (How many of it, for stackable goods) and **Next item** opens the list's next item with some left.
+  The listings are one row shorter to fit them. The Database's item card has **Add to list** too.
+- **Leon's Academy's Skill-Up Helper** sends its shopping list here: what a route still needs to buy becomes a list
+  named after the profession and skill range, and Loot Goblin opens on it. Sending it again replaces that list.
+- **For other addons (Leon's Academy first):** four new calls in `LootGoblin.API.v1`: `SetShoppingList`,
+  `OpenShoppingList`, `GetShoppingList` and `IsFavorite`. The existing calls are unchanged.
+- `/goblin lists` opens Shopping lists.
+- **Self-check:** a new "Favorites and shopping lists" line: what's saved, and whether the game counts items in your
+  bank (`GetItemCount`) and makes item keys (`MakeItemKey`) as Loot Goblin expects.
+- **Needs a full game restart** (not just `/reload`): this version adds a file.
+
 ## 2.16.0 (2026-12-18)
 - **Vendor prices come from the game, and are saved.** The game knows every item's vendor price, but only tells an
   addon once the item has loaded on your computer. During a full scan most items haven't, so Loot Goblin fell back on

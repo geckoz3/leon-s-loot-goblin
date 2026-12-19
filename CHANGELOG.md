@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.20.0 (2026-12-19)
+- **Crafting**, a new page under My auctions: what each of your recipes costs to craft against what it fetches.
+  - **Your recipes:** open a profession window (Tailoring, Alchemy, Blacksmithing...) and its recipes are read and
+    kept, for each of your characters. The buttons at the top pick the profession; another character's say whose.
+  - **Cost:** each reagent at your last scan's lowest price (else its Goblin's haul), or what a vendor sells it for when
+    that's less. Open a vendor once and Loot Goblin remembers what it sells (thread, vials, flux). **+?** means a
+    reagent has no price yet.
+  - **Goblin's haul, Profit, Margin:** what one craft's items fetch at Goblin's haul, and what's left after the 5% cut
+    and the reagents, in gold and as a share of the cost. Most profit first; click a column title to sort by it.
+  - **The recipe picked:** its reagents with each one's price and where it's from, the sums, **Reagents to list**
+    (puts its reagents on your shopping list, enough for Crafts crafts) and **Find in the auction house**.
+- `/goblin crafting` opens Crafting.
+- **Self-check:** a new "Crafting recipes" line: which profession window the game has and how many recipes were read.
+
 ## 2.19.0 (2026-12-19)
 - **Undercut watch on My auctions.** Undercut now means someone asks less than you right now, not at your last scan.
   - Opening **My auctions** at the auction house looks up every item you have up, one after another, and chat says how

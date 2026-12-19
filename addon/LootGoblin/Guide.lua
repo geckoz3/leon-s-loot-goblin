@@ -79,6 +79,12 @@ NS.GUIDE = {
     {"Cancel and Repost", "Cancel takes an auction back; it then waits at the top of the list with Repost, which posts it again at Repost at, as many as it had. One click each. Its items come back by mail first (in the mail), so Repost works once they're in your bags."},
     {"Cancel next undercut, Repost next", "The same, for the next undercut auction and the next one back in your bags. A cancelled auction waits 2 days to be reposted, or until you post it from Sell."},
   }},
+  {"Crafting", "What each recipe costs to craft against what it fetches.", {
+    {"Recipes", "Open a profession window (Tailoring, Alchemy...) and its recipes are read and kept, for each of your characters. The buttons at the top pick the profession."},
+    {"Cost", "Each reagent at your last scan's lowest (else Goblin's haul), or what a vendor sells it for when that's less: open a vendor once and Loot Goblin remembers its prices. +? means a reagent has no price yet."},
+    {"Goblin's haul, Profit, Margin", "What one craft's items fetch at Goblin's haul, and what's left after the 5% cut and the reagents: profit in gold and as a share of the cost. Click a column title to sort; most profit first."},
+    {"Reagents to list", "Puts the picked recipe's reagents on your shopping list, enough for Crafts crafts. Find searches the auction house for what it makes."},
+  }},
   {"Ledger", "Your auction house history on this realm.", {
     {"Sold and Bought", "From the auction house's mail: open your mailbox to bring them in."},
     {"Posted, Expired, Cancelled", "What you posted here, and what came back."},

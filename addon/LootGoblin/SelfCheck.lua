@@ -339,6 +339,26 @@ add("undercut", "Undercut watch", function()
   if n == 0 then return "warn", detail .. ". Open My auctions (or Check now) with auctions up, then run the self-check again" end
   return "pass", detail
 end)
+-- (2.20.0) crafting: which profession window API the game has, the recipes read and the vendor prices saved
+add("crafting", "Crafting recipes", function()
+  local CR = NS.craft
+  need(CR and CR.scan, "no crafting in this build")
+  local legacy = type(rawget(_G, "GetTradeSkillLine")) == "function" and type(rawget(_G, "GetNumTradeSkills")) == "function"
+  local T = rawget(_G, "C_TradeSkillUI")
+  local modern = type(T) == "table" and type(T.GetAllRecipeIDs) == "function"
+  if not (legacy or modern) then return "fail", "neither GetTradeSkillLine nor C_TradeSkillUI.GetAllRecipeIDs: recipes can't be read" end
+  local profs, recipes, noItem = 0, 0, 0
+  for _, p in pairs(CR.store()[CR.me()] or {}) do
+    profs = profs + 1
+    for _, rec in pairs(p.recipes) do recipes = recipes + 1; if not rec.i then noItem = noItem + 1 end end
+  end
+  local nv = 0
+  for _ in pairs(CR.vbuy()) do nv = nv + 1 end
+  local detail = string.format("%s window; %d professions, %d recipes read for this character; %d vendor prices saved",
+    legacy and "original trade skill" or "modern profession", profs, recipes, nv)
+  if recipes == 0 then return "warn", detail .. ". Open a profession window, then run the self-check again" end
+  return "pass", detail
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

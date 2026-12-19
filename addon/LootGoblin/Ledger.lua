@@ -401,7 +401,10 @@ function MP.button()
   if MP.btn or not inbox or not NS.makeKit then MP.sync(); return end
   local K = NS.makeKit()
   local b = K.button(inbox, "Take auction mail", 150, 24, true)
-  b:SetPoint("TOPRIGHT", inbox, "TOPRIGHT", -60, -30)
+  -- (2.21.1) on the tab row under the mailbox, right of Send Mail, so it covers none of the mail list
+  local tab = rawget(_G, "MailFrameTab2")
+  if tab then b:SetPoint("LEFT", tab, "RIGHT", 6, 0)
+  else b:SetPoint("TOPRIGHT", rawget(_G, "MailFrame") or inbox, "BOTTOMRIGHT", 0, -4) end
   b:SetFrameStrata("HIGH")
   b:SetScript("OnClick", function() local ok, why = MP.start(); if not ok then NS.say(why) end end)
   MP.btn = b

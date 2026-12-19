@@ -529,7 +529,10 @@ function SL.ownRows()
 end
 UI.addPage("auctions", "My auctions", function(pf, K)
   local W, H = UI.BW, UI.BH
-  local top = UI.section(pf, K, 0, 0, W, 84, "My auctions", "Undercut: another seller asks less than you, checked live when this page opens. Cancel takes one back, Repost puts it up again at the price Sell would use: one click each.")
+  -- (2.22.1) the note sits under the buttons, so they don't cover it
+  local top = UI.section(pf, K, 0, 0, W, 84, "My auctions")
+  local note = K.text(top, 11, K.C.mute); note:SetPoint("TOPLEFT", 14, -46); note:SetWidth(W - 28); note:SetWordWrap(true)
+  note:SetText("Undercut: another seller asks less than you, checked live when this page opens. Cancel takes one back, Repost puts it up again at the price Sell would use: one click each.")
   SL.repostNext = K.button(top, "Repost next", 116, 26, true)
   SL.repostNext:SetPoint("TOPRIGHT", -14, -12)
   SL.repostNext.tip = "Posts the next cancelled auction that's back in your bags, as many as it had, at the price Sell would use now."
@@ -914,7 +917,11 @@ function BR.select(row, keep)
     BR.listAt, BR.cur = NS.now(), nil
     BR.sel, BR.sels = nil, before and BR.keepPicks(before, out.rows) or {}
     if #BR.sels > 0 then BR.sel = BR.sels[1]
-    else for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; BR.sels = {l}; break end end end
+    else
+      -- (2.22.1) the cheapest you can buy out first; a bid-only auction only when there's nothing else
+      for _, l in ipairs(out.rows) do if not l.mine and (l.buyout or out.commodity) then BR.sel = l; BR.sels = {l}; break end end
+      if not BR.sel then for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; BR.sels = {l}; break end end end
+    end
     local typed = before and BR.qtyBox and tonumber(BR.qtyBox:GetText() or "")
     -- (2.17.0) on the current shopping list: How many starts at what's left to buy
     local li = NS.lists and NS.lists.onCur(row.key)

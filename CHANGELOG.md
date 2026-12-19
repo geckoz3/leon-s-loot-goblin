@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.22.1 (2026-12-19)
+- **Fixed: Crafting didn't remember vendor prices** (thread, vials, flux), so those reagents stayed +?. It read the
+  wrong value from the vendor (`CR.readVendor` took "usable" for "costs tokens"). Open the vendor once more after this.
+- **Fixed: Browse picked a bid-only auction first** when its next bid was the cheapest, leaving Buy grey. It now picks
+  the cheapest auction you can buy out; bid-only ones are still there to pick and Bid on.
+- **My auctions:** the note under the title now sits below the buttons instead of under them.
+
 ## 2.22.0 (2026-12-19)
 - **Auction mail in chat.** Open your mailbox and each new auction house mail gets a line in chat: what sold and what
   you got after the cut, what you won, what expired or was cancelled and came back, and outbid gold coming back.

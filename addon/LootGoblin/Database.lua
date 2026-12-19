@@ -649,7 +649,8 @@ function CR.readVendor()
   local n = tonumber(call(rawget(G, "GetMerchantNumItems"))) or 0
   local got = 0
   for i = 1, n do
-    local ok, _, _, price, qty, avail, _, ext = pcall(G.GetMerchantItemInfo, i)
+    -- (2.22.1) name, texture, price, stack, available, purchasable, usable, extendedCost: the 8th is the token cost
+    local ok, _, _, price, qty, avail, _, _, ext = pcall(G.GetMerchantItemInfo, i)
     local id = tonumber(call(rawget(G, "GetMerchantItemID"), i)) or linkId(call(rawget(G, "GetMerchantItemLink"), i))
     if ok and id and type(price) == "number" and price > 0 and avail == -1 and not ext then
       CR.vbuy()[id] = math.ceil(price / math.max(1, tonumber(qty) or 1))

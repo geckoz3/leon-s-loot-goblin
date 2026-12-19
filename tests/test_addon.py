@@ -481,6 +481,8 @@ r = lua(L, "local out = {}; for _, l in ipairs(NS.browse.listings) do table.inse
 check("(2.18.0) bids: an auction with only a bid is listed, priced by its next bid; your own high bid is known", r == "902:60000:true:false,901:240000:nil:false,903:300000:nil:true", r)
 r = lua(L, "local b = NS.browse; b.lst:Draw(); local out = {}; for i = 1, 3 do table.insert(out, b.lst.rows[i].cells[3]:GetText() or '') end; return table.concat(out, '|')", ns)
 check("(2.18.0) bids: the listings say bid only and your bid", "bid only" in plain(r).split("|")[0] and "your bid" in plain(r).split("|")[2], plain(r))
+check("(2.22.1) bids: the first pick is the cheapest you can buy out, not the bid-only one", lua(L, "return NS.browse.sel.auctionID", ns) == 901)
+lua(L, "local b = NS.browse; for _, l in ipairs(b.listings) do if l.auctionID == 902 then b.sel, b.sels = l, {l} end end; b.refresh()", ns)
 r = lua(L, "local b = NS.browse; return b.sel.auctionID, b.bidBox:GetText(), b.bidBox:IsShown(), b.bidBtn:IsShown(), b.cancel:IsShown(), b.buyBtn:IsEnabled(), b.qtyBox:IsShown()", ns)
 check("(2.18.0) bids: gear picked: Your bid starts at its least bid (6g), Bid shows where Cancel was, How many is hidden", r[:5] == (902, "6g", True, True, False) and not r[6], r)
 r = lua(L, "local b = NS.browse; b.refresh(); return b.deal() == nil, b.buyBtn:IsEnabled(), rawget(b.buyBtn, 'why')", ns)
@@ -782,7 +784,7 @@ GetTradeSkillNumReagents = function(i) return __ts[i][4] and #__ts[i][4] / 2 or 
 GetTradeSkillReagentInfo = function(i, j) return "r", nil, __ts[i][4][j * 2], 0 end
 GetTradeSkillReagentItemLink = function(i, j) return lk(__ts[i][4][j * 2 - 1]) end
 GetMerchantNumItems = function() return 2 end
-GetMerchantItemInfo = function(i) if i == 1 then return "Rune Thread", 1, 2000, 1, -1, true, false end return "Rare Pattern", 1, 50000, 1, 1, true, false end
+GetMerchantItemInfo = function(i) if i == 1 then return "Rune Thread", 1, 2000, 1, -1, true, true, false end if i == 2 then return "Token Thing", 1, 3000, 1, -1, true, true, true end return "Rare Pattern", 1, 50000, 1, 1, true, true, false end
 GetMerchantItemID = function(i) return i == 1 and 14341 or 14500 end
 """)
 crl("local d = NS.day(); for _, k in ipairs({1, 2}) do NS.P.item(14048, true).d[d - k] = {40000, 40000, 100, 10, 1, 1}; NS.P.item(14046, true).d[d - k] = {300000, 300000, 10, 4, 1, 1} end; NS.P.cache[14048], NS.P.cache[14046] = nil, nil; NS.P.saw(14047, 9000, 100)")

@@ -359,6 +359,17 @@ add("crafting", "Crafting recipes", function()
   if recipes == 0 then return "warn", detail .. ". Open a profession window, then run the self-check again" end
   return "pass", detail
 end)
+-- (2.21.0) mail pickup: the mail calls it needs, and what's waiting in the auction house's mail now
+add("mail", "Mail pickup", function()
+  local MP = NS.ledger.pickup
+  need(MP and MP.start, "no mail pickup in this build")
+  need(MP.open, "open your mailbox, then run the self-check again")
+  local missing = {}
+  for _, f in ipairs({"TakeInboxMoney", "TakeInboxItem", "GetInboxItem"}) do if type(rawget(_G, f)) ~= "function" then table.insert(missing, f) end end
+  if #missing > 0 then return "fail", "no " .. table.concat(missing, ", ") end
+  local n, money, items = MP.sums()
+  return "pass", string.format("%d auction mails: %s and %d items waiting; %d free bag slots", n, NS.money(money), items, MP.freeSlots())
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

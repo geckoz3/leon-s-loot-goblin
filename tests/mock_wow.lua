@@ -234,6 +234,8 @@ C_Container = {
   GetContainerItemInfo = function(bag, slot) local s = __bags[bag] and __bags[bag][slot]; return s end,
   -- (2.5.0) a right-click on a bag item
   UseContainerItem = function(bag, slot) __used = {bag, slot} end,
+  -- (2.21.0) free bag slots (all in the backpack)
+  GetContainerNumFreeSlots = function(bag) if bag == 0 then return __free or 10 end return 0 end,
 }
 
 -- ---------------------------------------------------------------- mail
@@ -247,5 +249,14 @@ __mail = {
   {"Gran", "Cookies", 0, 3, nil},
 }
 function GetInboxNumItems() return #__mail end
-function GetInboxHeaderInfo(i) local m = __mail[i]; return nil, nil, m[1], m[2], m[3], 0, m[4] end
-function GetInboxInvoiceInfo(i) local m = __mail[i]; if m[5] then return unpack(m[5]) end return nil end
+-- (2.21.0) a mail's 6th field: how many items are attached; 7th: cash on delivery
+function GetInboxHeaderInfo(i) local m = __mail[i]; if not m then return nil end; return nil, nil, m[1], m[2], m[3], m[7] or 0, m[4], (m[6] or 0) > 0 and m[6] or nil end
+function GetInboxInvoiceInfo(i) local m = __mail[i]; if m and m[5] then return unpack(m[5]) end return nil end
+-- (2.21.0) taking mail: the gold, or one item; an auction house mail with nothing left goes away. __takes counts actions.
+ATTACHMENTS_MAX_RECEIVE = 16
+InboxFrame = CreateFrame("Frame", "InboxFrame")
+__gotMoney, __gotItems, __takes = 0, 0, 0
+local function emptied(i) local m = __mail[i]; if m[1] == "Auction House" and (m[3] or 0) == 0 and (m[6] or 0) == 0 then table.remove(__mail, i) end end
+function GetInboxItem(i, a) local m = __mail[i]; if m and a <= (m[6] or 0) then return "Thing", 1, 1, 1 end return nil end
+function TakeInboxMoney(i) local m = __mail[i]; __takes = __takes + 1; __gotMoney = __gotMoney + m[3]; m[3] = 0; emptied(i); __fire("MAIL_INBOX_UPDATE") end
+function TakeInboxItem(i, a) local m = __mail[i]; __takes = __takes + 1; __gotItems = __gotItems + 1; m[6] = m[6] - 1; emptied(i); __fire("MAIL_INBOX_UPDATE") end

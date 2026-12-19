@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.21.0 (2026-12-19)
+- **Take auction mail.** At the mailbox, one click takes the gold and items out of every auction house mail: sales,
+  outbid bids coming back, and expired, cancelled and won auctions.
+  - The button sits on the game's mailbox and says what's waiting ("Take 26g 50s + 4"). The Ledger page has the same
+    button, and `/goblin mail` does it from chat.
+  - It takes one thing at a time, waiting for the mailbox each time, and chat sums it up at the end: how much gold and
+    how many items from how many mails.
+  - Every mail is read into the Ledger before it's emptied, so nothing goes missing from your sales.
+  - Mail from players and cash-on-delivery mail are left alone. It stops when your bags are full and says so.
+- **Self-check:** a new "Mail pickup" line (at the mailbox): the mail calls it needs and what's waiting.
+
 ## 2.20.0 (2026-12-19)
 - **Crafting**, a new page under My auctions: what each of your recipes costs to craft against what it fetches.
   - **Your recipes:** open a profession window (Tailoring, Alchemy, Blacksmithing...) and its recipes are read and

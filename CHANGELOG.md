@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.19.0 (2026-12-19)
+- **Undercut watch on My auctions.** Undercut now means someone asks less than you right now, not at your last scan.
+  - Opening **My auctions** at the auction house looks up every item you have up, one after another, and chat says how
+    many of your auctions are undercut. **Check now** (it was Refresh) looks again. A lowest price still from your last
+    scan is marked *.
+  - A new **Repost at** column: what Sell would post it at now, 1 copper under the lowest other seller, never under
+    your floor.
+- **Cancel, then Repost.** Cancel an auction and it waits at the top of the list with a **Repost** button, which posts
+  it again at Repost at, as many as it had. The game only takes one action per click, so it's two clicks: Cancel, then
+  Repost.
+  - Its items come back by mail first: the row says **in the mail** until they're in your bags, then **to repost**.
+  - **Repost next**, beside **Cancel next undercut**, reposts the next one that's back in your bags.
+  - A cancelled auction waits 2 days to be reposted, or until you post that item from Sell.
+- **Self-check:** a new "Undercut watch" line: how many items were checked live and what's waiting to be reposted.
+
 ## 2.18.0 (2026-12-19)
 - **Bid on Browse.** Gear can now be bid on, not only bought out.
   - Pick one auction of a piece of gear: **Your bid** (where How many is for stackable goods) starts at the least the

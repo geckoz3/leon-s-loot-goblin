@@ -74,8 +74,10 @@ NS.GUIDE = {
     {"In chat", "Each post says its fees (the deposit, back if it sells, and the 5% cut) and what you make if it sells. Each sale says what you'll get after the cut and your session's total. Settings turns it off."},
   }},
   {"My auctions", "Your auctions and who undercut them.", {
-    {"Undercut", "Another seller asks less than you at your last scan."},
-    {"Cancel next undercut", "Takes back the next undercut auction, one per click, to post again from Sell."},
+    {"Undercut watch", "Opening My auctions at the auction house looks up each item you have up, live: Undercut means another seller asks less than you now. Chat says how many are undercut. Check now looks again. A lowest marked * is from your last scan."},
+    {"Repost at", "What Sell would post it at now: 1 copper under the lowest, never under your floor."},
+    {"Cancel and Repost", "Cancel takes an auction back; it then waits at the top of the list with Repost, which posts it again at Repost at, as many as it had. One click each. Its items come back by mail first (in the mail), so Repost works once they're in your bags."},
+    {"Cancel next undercut, Repost next", "The same, for the next undercut auction and the next one back in your bags. A cancelled auction waits 2 days to be reposted, or until you post it from Sell."},
   }},
   {"Ledger", "Your auction house history on this realm.", {
     {"Sold and Bought", "From the auction house's mail: open your mailbox to bring them in."},

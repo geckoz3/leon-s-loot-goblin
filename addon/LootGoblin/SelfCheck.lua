@@ -324,6 +324,21 @@ add("bids", "Bids on gear", function()
   if s.minBid == 0 then detail = detail .. " (none take bids, or the game doesn't say: try an item with bids)" end
   return guid and "pass" or "warn", detail
 end)
+-- (2.19.0) undercut watch: the calls Cancel and Repost need, how many items were looked up live this visit, and
+-- what's waiting to be reposted (a cancelled auction's items come back by mail on retail; Repost needs them in bags)
+add("undercut", "Undercut watch", function()
+  local SL = NS.sell
+  need(SL and SL.watch, "no undercut watch in this build")
+  need(NS.ahOpen, "open the auction house, then run the self-check again")
+  if not (AH("CancelAuction") and AH("PostItem") and AH("PostCommodity")) then return "fail", "no CancelAuction, PostItem or PostCommodity" end
+  local n = 0
+  for _ in pairs(SL.live) do n = n + 1 end
+  local waiting, back = 0, 0
+  for _, e in ipairs(SL.reposts()) do waiting = waiting + 1; if SL.bagRow(e.key) then back = back + 1 end end
+  local detail = string.format("%d items checked live; %d cancelled auctions waiting to repost, %d back in your bags", n, waiting, back)
+  if n == 0 then return "warn", detail .. ". Open My auctions (or Check now) with auctions up, then run the self-check again" end
+  return "pass", detail
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

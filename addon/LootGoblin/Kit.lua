@@ -879,6 +879,8 @@ function NS.makeKit()
               local ok, why = true, nil
               if c.usable then ok, why = c.usable(row) end
               cell:SetUsable(ok, why)
+              -- (2.19.0) a button whose label depends on its row
+              if c.label and cell.SetLabel then cell:SetLabel(c.label(row)) end
             else cell:SetText(c[3](row) or "") end
           end
         else r:Hide() end

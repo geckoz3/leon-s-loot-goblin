@@ -144,11 +144,23 @@ function SL.post(row, qty, unit, bid)
   if commodity then ok, err = pcall(AH("PostCommodity"), loc, dur, qty, unit)
   else ok, err = pcall(AH("PostItem"), loc, dur, qty, bid, unit) end
   if not ok then NS.ledger.pending = nil; return false, "the game refused the post: " .. tostring(err) end
+  -- (2.19.0) posted again: it's no longer waiting on My auctions to be reposted
+  if SL.dropRepost then SL.dropRepost(row.key) end
   return true
 end
 
 -- ---------------------------------------------------------------- your auctions
 SL.owned = {}
+-- (2.19.0) undercut watch: each of your auctions' item looked up live (SL.live[key] = {u = lowest other now, or
+-- false for nobody else, at}), so Undercut is what's up now rather than at your last scan. Watched by itself when My
+-- auctions opens at the auction house, and by Check now.
+SL.live = {}
+function SL.lowOf(key, id)
+  local l = SL.live[key]
+  if l then return l.u or nil, true end
+  local it = NS.P.item(key) or NS.P.item(id)
+  return it and it.lo, false
+end
 function SL.queryOwned()
   if not (NS.ahOpen and AH("QueryOwnedAuctions")) then return false end
   NS.V(AH("QueryOwnedAuctions"), {})
@@ -164,10 +176,11 @@ function SL.readOwned()
       local q = a.quantity or 1
       local unit = a.buyoutAmount
       local key = NS.keyOf(a.itemLink) or NS.keyOf(a.itemKey) or id
-      local it = NS.P.item(key) or NS.P.item(id)
-      local low = it and it.lo
-      local r = {auctionID = a.auctionID, id = id, key = key, q = q, u = unit, low = low, left = a.timeLeftSeconds, sold = a.status == SOLD}
+      local low, live = SL.lowOf(key, id)
+      local r = {auctionID = a.auctionID, id = id, key = key, itemKey = a.itemKey, q = q, u = unit, low = low, live = live, left = a.timeLeftSeconds, sold = a.status == SOLD}
       r.undercut = (not r.sold) and unit and low and low < unit or false
+      -- (2.19.0) what Sell would post it at now (from the live lowest when there is one)
+      if not r.sold then r.at = SL.suggest(key, live and (SL.live[key].u or false) or nil) end
       table.insert(out, r)
     end
   end
@@ -187,12 +200,103 @@ function SL.cancel(r)
   local can = AH("CanCancelAuction")
   if can and not NS.V(can, r.auctionID) then return false, "the game won't cancel that one (sold, or bid on)" end
   NS.ledger.pendingCancel = {id = r.id, name = (NS.item(r.id)), q = r.q}
+  SL.pendingRepost = {key = r.key, id = r.id, q = r.q, old = r.u, auctionID = r.auctionID}
   local ok, err = pcall(AH("CancelAuction"), r.auctionID)
-  if not ok then NS.ledger.pendingCancel = nil; return false, tostring(err) end
+  if not ok then NS.ledger.pendingCancel, SL.pendingRepost = nil, nil; return false, tostring(err) end
   return true
 end
+-- (2.19.0) the game confirms the cancel: the auction waits to be reposted, and goes from the list
+NS.on("AUCTION_CANCELED", function(auctionID)
+  local p = SL.pendingRepost
+  if not p or (auctionID and p.auctionID and auctionID ~= p.auctionID) then return end
+  SL.pendingRepost = nil
+  p.at = NS.now()
+  SL.dropRepost(p.key)
+  table.insert(SL.reposts(), p)
+  for i = #SL.owned, 1, -1 do if SL.owned[i].auctionID == p.auctionID then table.remove(SL.owned, i) end end
+  NS.emit("LG_OWNED")
+  NS.later(0.5, SL.queryOwned)
+end)
 function SL.nextUndercut()
   for _, r in ipairs(SL.owned) do if r.undercut then return r end end
+  return nil
+end
+-- (2.19.0) watch: one live look per item you have up, one after another (each waits for its answer, or 6 seconds)
+function SL.watch(quiet)
+  if not NS.ahOpen then return false, "open the auction house first" end
+  if SL.W then return false, "already checking" end
+  if NS.scan.busy then return false, "wait for the scan to finish" end
+  if NS.lists and NS.lists.Q then return false, "wait for the price check to finish" end
+  local keys, seen = {}, {}
+  for _, r in ipairs(SL.owned) do
+    if not r.sold and not seen[r.key] then seen[r.key] = true; table.insert(keys, {key = r.key, itemKey = r.itemKey or r.id}) end
+  end
+  if #keys == 0 then return false, "no auctions up to check" end
+  SL.W = {keys = keys, i = 0, quiet = quiet}
+  SL.watchStep()
+  return true
+end
+function SL.watchStep()
+  local w = SL.W
+  if not w then return end
+  w.i = w.i + 1
+  local k = w.keys[w.i]
+  if not k or not NS.ahOpen then
+    SL.W, SL.watchedAt = nil, NS.now()
+    SL.readOwned()
+    local n, up = 0, 0
+    for _, r in ipairs(SL.owned) do if not r.sold then up = up + 1; if r.undercut then n = n + 1 end end end
+    if n > 0 then NS.say(string.format("undercut watch: %d of your %d auctions %s undercut. My auctions: Cancel, then Repost.", n, up, n == 1 and "is" or "are"))
+    elseif not w.quiet then NS.say(string.format("undercut watch: none of your %d auctions is undercut.", up)) end
+    NS.emit("LG_OWNED")
+    return
+  end
+  local token = {}
+  w.token = token
+  local function on(res)
+    if SL.W ~= w or w.token ~= token then return end
+    w.token = nil
+    if res then SL.live[k.key] = {u = res.lowest or false, at = NS.now()} end
+    NS.later(0.3, SL.watchStep)
+  end
+  if NS.scan.search(type(k.itemKey) == "table" and k.itemKey or NS.baseId(k.key), on) then NS.later(6, function() on(nil) end) else NS.later(0, function() on(nil) end) end
+  NS.emit("LG_OWNED")
+end
+function SL.watching() local w = SL.W; return w and string.format("checking %d of %d", math.min(w.i, #w.keys), #w.keys) or nil end
+NS.on("AUCTION_HOUSE_CLOSED", function() SL.W, SL.live = nil, {} end)
+-- (2.19.0) reposting: an auction cancelled here waits on My auctions (saved, for 2 days) until it's posted again.
+-- The game sends a cancelled auction's items back (by mail, as on retail, or to the bags); Repost posts what's in
+-- your bags, as many as the auction had, at the price Sell would use now. Cancel and Repost are one click each.
+SL.REPOST_KEEP = 2 * 86400
+function SL.reposts()
+  local R = NS.realm()
+  R.reposts = R.reposts or {}
+  local now = NS.now()
+  for i = #R.reposts, 1, -1 do if now - (R.reposts[i].at or 0) > SL.REPOST_KEEP then table.remove(R.reposts, i) end end
+  return R.reposts
+end
+function SL.dropRepost(key)
+  local list = SL.reposts()
+  for i = #list, 1, -1 do if list[i].key == key then table.remove(list, i) end end
+end
+-- the bag row it would post from, or nil
+function SL.bagRow(key)
+  for _, b in ipairs(SL.bagItems()) do if b.key == key then return b end end
+  return nil
+end
+-- post a cancelled auction again. Call from a click.
+function SL.repost(e)
+  if not e then return false, "nothing to repost" end
+  if not NS.ahOpen then return false, "open the auction house first" end
+  local b = SL.bagRow(e.key)
+  if not b then return false, NS.ui.nameOf(e.key) .. " isn't in your bags yet: it comes back by mail. Pick it up at a mailbox, then Repost." end
+  local l = SL.live[e.key]
+  local price = SL.suggest(e.key, l and (l.u or false) or nil)
+  if not price then return false, "no price for " .. NS.ui.nameOf(e.key) .. " yet: post it from Sell" end
+  return SL.post(b, math.min(e.q or 1, b.count), price)
+end
+function SL.nextRepost()
+  for _, e in ipairs(SL.reposts()) do if SL.bagRow(e.key) then return e end end
   return nil
 end
 
@@ -410,37 +514,83 @@ for _, e in ipairs({"BAG_UPDATE_DELAYED", "AUCTION_HOUSE_SHOW"}) do
 end
 
 -- ---------------------------------------------------------------- My auctions page
+-- (2.19.0) the rows: auctions waiting to be reposted first, then your auctions (undercut first)
+function SL.ownRows()
+  local out = {}
+  for _, e in ipairs(SL.reposts()) do
+    local inBags = SL.bagRow(e.key) ~= nil
+    local l = SL.live[e.key]
+    local low = l and (l.u or nil) or (NS.P.item(e.key) and NS.P.item(e.key).lo)
+    table.insert(out, {repost = e, key = e.key, id = e.id, q = e.q, u = e.old, low = low, live = l ~= nil, inBags = inBags,
+      at = SL.suggest(e.key, l and (l.u or false) or nil)})
+  end
+  for _, r in ipairs(SL.owned) do table.insert(out, r) end
+  return out
+end
 UI.addPage("auctions", "My auctions", function(pf, K)
   local W, H = UI.BW, UI.BH
-  local top = UI.section(pf, K, 0, 0, W, 84, "My auctions", "Undercut: another seller asks less than you, at your last scan. Cancel takes one auction back per click.")
+  local top = UI.section(pf, K, 0, 0, W, 84, "My auctions", "Undercut: another seller asks less than you, checked live when this page opens. Cancel takes one back, Repost puts it up again at the price Sell would use: one click each.")
+  SL.repostNext = K.button(top, "Repost next", 116, 26, true)
+  SL.repostNext:SetPoint("TOPRIGHT", -14, -12)
+  SL.repostNext.tip = "Posts the next cancelled auction that's back in your bags, as many as it had, at the price Sell would use now."
+  SL.repostNext:SetScript("OnClick", function()
+    local ok, why = SL.repost(SL.nextRepost()); if not ok then NS.say(why) end
+  end)
   SL.cancelNext = K.button(top, "Cancel next undercut", 170, 26, true)
-  SL.cancelNext:SetPoint("TOPRIGHT", -14, -12)
+  SL.cancelNext:SetPoint("RIGHT", SL.repostNext, "LEFT", -8, 0)
   SL.cancelNext:SetScript("OnClick", function()
     local ok, why = SL.cancel(SL.nextUndercut()); if not ok then NS.say(why) end
   end)
-  local rf = K.button(top, "Refresh", 90, 26)
+  local rf = K.button(top, "Check now", 100, 26)
   rf:SetPoint("RIGHT", SL.cancelNext, "LEFT", -8, 0)
-  rf:SetScript("OnClick", function() if not SL.queryOwned() then NS.say("open the auction house first") end end)
+  rf.tip = "Looks up every item you have up, one after another, for the lowest other seller now."
+  rf:SetScript("OnClick", function()
+    if not SL.queryOwned() then NS.say("open the auction house first"); return end
+    local ok, why = SL.watch(); if not ok then NS.say(why) end
+  end)
+  SL.checkBtn = rf
   SL.ownList = K.list(pf, W, H - 94, {
     {"", 26, function(r) return r.id end, icon = true},
-    {"Item", W - 556, function(r) return UI.nameOf(r.key) end},
+    {"Item", W - 652, function(r) return UI.nameOf(r.key) end},
     {"Qty", 40, function(r) return tostring(r.q) end, right = true},
     {"Yours each", 96, function(r) return NS.money(r.u) end, right = true},
-    {"Lowest other", 100, function(r) return NS.money(r.low) end, right = true},
-    {"", 96, function(r) return r.sold and (NS.C.green .. "sold|r") or r.undercut and (NS.C.red .. "undercut|r") or (NS.C.grey .. time(r.left) .. "|r") end, right = true},
-    {"", 84, nil, button = "Cancel", click = function(r) local ok, why = SL.cancel(r); if not ok then NS.say(why) end end,
-      usable = function(r) if r.sold then return false, "already sold" end return NS.ahOpen, "open the auction house first" end},
+    {"Lowest other", 100, function(r) return r.low and (NS.money(r.low) .. (r.live and "" or (NS.C.grey .. "*|r"))) or (r.live and (NS.C.grey .. "nobody|r") or NS.money(nil)) end, right = true},
+    {"Repost at", 96, function(r) return r.sold and "" or NS.money(r.at) end, right = true},
+    {"", 96, function(r)
+      if r.repost then return r.inBags and (NS.C.gold .. "to repost|r") or (NS.C.grey .. "in the mail|r") end
+      return r.sold and (NS.C.green .. "sold|r") or r.undercut and (NS.C.red .. "undercut|r") or (NS.C.grey .. time(r.left) .. "|r") end, right = true},
+    {"", 84, nil, button = "Cancel", label = function(r) return r.repost and "Repost" or "Cancel" end,
+      click = function(r) local ok, why; if r.repost then ok, why = SL.repost(r.repost) else ok, why = SL.cancel(r) end; if not ok then NS.say(why) end end,
+      usable = function(r)
+        if not NS.ahOpen then return false, "open the auction house first" end
+        if r.repost then return r.inBags, "not in your bags yet: it comes back by mail" end
+        if r.sold then return false, "already sold" end
+        return true
+      end},
   })
   SL.ownList:SetPoint("TOPLEFT", 0, -94)
 end, function()
   if NS.ahOpen and not SL.askedOwned then SL.askedOwned = true; SL.queryOwned() end
   SL.readOwned()
-  SL.ownList:SetData(SL.owned, NS.ahOpen and "No auctions up." or "Open the auction house to see your auctions.")
+  SL.ownList:SetData(SL.ownRows(), NS.ahOpen and "No auctions up." or "Open the auction house to see your auctions.")
   local nx = SL.nextUndercut()
   SL.cancelNext:SetUsable(NS.ahOpen and nx ~= nil, not NS.ahOpen and "open the auction house first" or "nothing is undercut")
+  local rp = SL.nextRepost()
+  SL.repostNext:SetUsable(NS.ahOpen and rp ~= nil, not NS.ahOpen and "open the auction house first" or (#SL.reposts() > 0 and "the cancelled auctions aren't back in your bags yet (they come by mail)" or "nothing cancelled to repost"))
+  local w = SL.watching()
+  SL.checkBtn:SetLabel(w and "Checking..." or "Check now")
+  SL.checkBtn:SetUsable(NS.ahOpen and not w, not NS.ahOpen and "open the auction house first" or w)
 end, "sell")
+-- (2.19.0) the first time your auctions come in at each visit, with My auctions open: watch them
+NS.on("LG_OWNED", function()
+  if UI.current == "auctions" and NS.ahOpen and not SL.watchedVisit and not SL.W and #SL.owned > 0 then
+    SL.watchedVisit = true
+    SL.watch(true)
+  end
+end)
+NS.on("BAG_UPDATE_DELAYED", function() if UI.current == "auctions" then UI.refresh() end end)
 NS.on("LG_OWNED", function() if UI.current == "auctions" then UI.refresh() end end)
-NS.on("AUCTION_HOUSE_CLOSED", function() SL.askedOwned = nil end)
+NS.on("AUCTION_HOUSE_CLOSED", function() SL.askedOwned, SL.watchedVisit = nil, nil end)
 
 -- ---------------------------------------------------------------- Browse (2.0.0): Loot Goblin's own Buy tab
 -- Search by name and category (the auction house's browse search), pick a result for its live listings, buy.

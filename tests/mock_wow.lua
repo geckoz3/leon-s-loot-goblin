@@ -27,8 +27,11 @@ function UnitFactionGroup() return "Alliance" end
 function GetTime() return 1000 end
 function IsShiftKeyDown() return __shift end
 function IsControlKeyDown() return __ctrl end
--- (2.6.0) gear listings for an item search: {buyout, auctionID, yours}
+-- (2.6.0) gear listings for an item search: {buyout, auctionID, yours}; (2.18.0) then the least next bid, the bid on
+-- it now and its bidder's GUID. A buyout of false: an auction that only takes bids.
 __gearRes = {{240000, 777}}
+function UnitGUID(u) return u == "player" and "Player-1-0001" or nil end
+function GetMoney() return __money or 100000000 end
 __bids = {}
 ReloadUI = function() __reloaded = true end
 NUM_BAG_SLOTS = 4
@@ -188,18 +191,24 @@ C_AuctionHouse = {
     return rows[i]
   end,
   GetNumItemSearchResults = function() return #__gearRes end,
-  GetItemSearchResultInfo = function(key, i) local g = __gearRes[i]; return g and {buyoutAmount = g[1], quantity = 1, containsOwnerItem = g[3] or false, auctionID = g[2]} end,
+  GetItemSearchResultInfo = function(key, i) local g = __gearRes[i]; return g and {buyoutAmount = g[1] or nil, quantity = 1, containsOwnerItem = g[3] or false, auctionID = g[2],
+    minBid = g[4], bidAmount = g[5], bidder = g[6]} end,
   -- buying: the price the game quotes for a commodity, then the purchase
   StartCommoditiesPurchase = function(id, q) __startedBuy = {id, q}; local u = __commodityPrice or 3000; __fire("COMMODITY_PRICE_UPDATED", u, u * q) end,
   ConfirmCommoditiesPurchase = function(id, q) __bought = {id, q}; __fire("COMMODITY_PURCHASE_SUCCEEDED") end,
   CancelCommoditiesPurchase = function() __cancelledBuy = true end,
-  PlaceBid = function(aid, amount) __bid = {aid, amount}; table.insert(__bids, aid); __fire("AUCTION_HOUSE_PURCHASE_COMPLETED", aid) end,
+  -- (2.18.0) a bid under the buyout is a bid (BID_ADDED); at the buyout it buys the auction
+  PlaceBid = function(aid, amount)
+    __bid = {aid, amount}; table.insert(__bids, aid)
+    for _, g in ipairs(__gearRes) do if g[2] == aid and g[4] and (not g[1] or amount < g[1]) then __fire("BID_ADDED", 1); return end end
+    __fire("AUCTION_HOUSE_PURCHASE_COMPLETED", aid)
+  end,
   IsSellItemValid = function(loc) return __bags[loc.bag] and __bags[loc.bag][loc.slot] ~= nil end,
   GetItemCommodityStatus = function(loc) local s = __bags[loc.bag][loc.slot]; return __items[s.itemID][4] and 2 or 1 end,
   CalculateCommodityDeposit = function(id, dur, qty) return 15 * qty * dur end,
   CalculateItemDeposit = function(loc, dur, qty) return 500 * dur end,
   PostCommodity = function(loc, dur, qty, unit) table.insert(__posts, {"commodity", __bags[loc.bag][loc.slot].itemID, dur, qty, unit}); __fire("AUCTION_HOUSE_AUCTION_CREATED", 900) end,
-  PostItem = function(loc, dur, qty, bid, buyout) table.insert(__posts, {"item", __bags[loc.bag][loc.slot].itemID, dur, qty, buyout}); __fire("AUCTION_HOUSE_AUCTION_CREATED", 901) end,
+  PostItem = function(loc, dur, qty, bid, buyout) table.insert(__posts, {"item", __bags[loc.bag][loc.slot].itemID, dur, qty, buyout or "none", bid}); __fire("AUCTION_HOUSE_AUCTION_CREATED", 901) end,
   QueryOwnedAuctions = function() __fire("OWNED_AUCTIONS_UPDATED") end,
   GetOwnedAuctions = function() return __owned end,
   CanCancelAuction = function(id) return id ~= 503 end,

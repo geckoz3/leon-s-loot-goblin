@@ -127,17 +127,22 @@ function SL.deposit(row, qty)
   return NS.V(AH("CalculateItemDeposit"), loc, dur, qty)
 end
 -- post qty of row at unit each. Call from a click: the game only posts on one.
-function SL.post(row, qty, unit)
+-- bid: (2.18.0) a starting bid each, gear only: under the buyout, or alone (no unit) for an auction that only takes bids
+function SL.post(row, qty, unit, bid)
   if not NS.ahOpen then return false, "open the auction house first" end
-  if not (row and qty and qty > 0 and unit and unit > 0) then return false, "pick an item, a price and how many" end
+  if bid and not unit and row and qty and qty > 0 then
+  elseif not (row and qty and qty > 0 and unit and unit > 0) then return false, "pick an item, a price and how many" end
   local loc = SL.loc(row.bag, row.slot)
   local valid = AH("IsSellItemValid")
   if not loc or (valid and not NS.V(valid, loc, false)) then return false, "that item isn't in your bags any more, or the auction house won't take it" end
+  local commodity = SL.isCommodity(loc)
+  if bid and commodity then return false, "stackable goods are sold by quantity: no starting bid" end
+  if bid and unit and bid >= unit then return false, "the starting bid must be under the price (the buyout)" end
   local dur = NS.cfg().duration
-  NS.ledger.pending = {id = row.id, name = (NS.item(row.id)), q = qty, unit = unit, deposit = SL.deposit(row, qty)}
+  NS.ledger.pending = {id = row.id, name = (NS.item(row.id)), q = qty, unit = unit or bid, deposit = SL.deposit(row, qty), bid = bid, bidOnly = not unit or nil}
   local ok, err
-  if SL.isCommodity(loc) then ok, err = pcall(AH("PostCommodity"), loc, dur, qty, unit)
-  else ok, err = pcall(AH("PostItem"), loc, dur, qty, nil, unit) end
+  if commodity then ok, err = pcall(AH("PostCommodity"), loc, dur, qty, unit)
+  else ok, err = pcall(AH("PostItem"), loc, dur, qty, bid, unit) end
   if not ok then NS.ledger.pending = nil; return false, "the game refused the post: " .. tostring(err) end
   return true
 end
@@ -223,18 +228,26 @@ UI.addPage("sell", "Sell", function(pf, K)
     SL.lines[x[1]] = v
   end
   SL.why = K.text(P, 11, C.line); SL.why:SetPoint("TOPLEFT", 14, -176); SL.why:SetWidth(PW - 28); SL.why:SetWordWrap(true)
-  local function box(label, y, w)
-    local l = K.label(P, label); l:SetPoint("TOPLEFT", 14, y)
-    local holder = CreateFrame("Frame", nil, P); holder:SetSize(w, 26); holder:SetPoint("TOPLEFT", 14, y - 14)
+  local function box(label, y, w, x)
+    x = x or 14
+    local l = K.label(P, label); l:SetPoint("TOPLEFT", x, y)
+    local holder = CreateFrame("Frame", nil, P); holder:SetSize(w, 26); holder:SetPoint("TOPLEFT", x, y - 14)
     K.dress(holder, C.deep, 1, C.edge, 8)
     local e = CreateFrame("EditBox", nil, holder)
     e:SetPoint("TOPLEFT", 8, -2); e:SetPoint("BOTTOMRIGHT", -8, 2)
     e:SetFont(K.FONT, 13, ""); e:SetAutoFocus(false)
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    e.label, e.holder = l, holder
     return e
   end
-  SL.priceBox = box("Price each", -214, PW - 28)
+  -- (2.18.0) Price each is the buyout; Starting bid beside it (gear only) lets buyers bid from there up
+  local half = math.floor((PW - 28 - 10) / 2)
+  SL.priceBox = box("Price each", -214, half)
+  SL.bidBox = box("Starting bid", -214, half, 14 + half + 10)
+  SL.bidBox:SetScript("OnTextChanged", function(_, user) if user then SL.dep() end end)
+  SL.bidNote = K.text(P, 10, C.mute); SL.bidNote:SetPoint("TOPLEFT", 14 + half + 10, -244); SL.bidNote:SetWidth(half)
+  SL.bidNote:SetText("stackable goods: no bids")
   SL.qtyBox = box("How many", -264, 90)
   SL.priceBox:SetScript("OnTextChanged", function(_, user) if user then SL.dep() end end)
   SL.qtyBox:SetScript("OnTextChanged", function(_, user) if user then SL.dep() end end)
@@ -251,11 +264,12 @@ UI.addPage("sell", "Sell", function(pf, K)
   SL.postBtn.tip = "Posts this item, then picks the next one. One click, one post."
   SL.postBtn:SetScript("OnClick", function()
     local r = SL.sel
-    local ok, why = SL.post(r, tonumber(SL.qtyBox:GetText() or ""), NS.parseMoney(SL.priceBox:GetText()))
+    local bid = SL.bidBox:IsShown() and NS.parseMoney(SL.bidBox:GetText()) or nil
+    local ok, why = SL.post(r, tonumber(SL.qtyBox:GetText() or ""), NS.parseMoney(SL.priceBox:GetText()), bid)
     if not ok then NS.say(why); return end
   end)
   local hint = K.text(P, 10, C.mute); hint:SetPoint("TOPLEFT", 14, -380); hint:SetWidth(PW - 28); hint:SetWordWrap(true)
-  hint:SetText("Prices: type 12g 34s, 250s or 3.5 (gold). Undercut, floor and duration live in Settings.")
+  hint:SetText("Prices: type 12g 34s, 250s or 3.5 (gold). Starting bid is optional: empty, buyout only; with no price, bids only. Undercut, floor and duration live in Settings.")
 end, function() SL.refresh() end, "deals")
 function SL.refresh()
   if not SL.list then return end
@@ -321,7 +335,12 @@ function SL.show(reprice)
   if reprice then
     SL.priceBox:SetText(price and NS.money(price, true) or "")
     SL.qtyBox:SetText(tostring(r.count))
+    SL.bidBox:SetText("")
   end
+  -- (2.18.0) a starting bid is for gear: stackable goods say so in its place
+  local loc = SL.loc(r.bag, r.slot)
+  local gear = not (loc and SL.isCommodity(loc))
+  SL.bidBox:SetShown(gear); SL.bidBox.holder:SetShown(gear); SL.bidBox.label:SetShown(gear); SL.bidNote:SetShown(not gear)
   SL.durSeg:Sync()
   SL.dep()
 end
@@ -380,6 +399,9 @@ function SL.dep()
   local d = NS.ahOpen and qty > 0 and SL.deposit(r, qty)
   local parts = {}
   if unit and qty > 0 then table.insert(parts, "Total " .. NS.money(unit * qty) .. ", you get " .. NS.money(math.floor(unit * qty * (1 - NS.P.CUT))) .. " after the cut") end
+  -- (2.18.0) a starting bid: bids open there
+  local bid = SL.bidBox and SL.bidBox:IsShown() and NS.parseMoney(SL.bidBox:GetText())
+  if bid then table.insert(parts, (unit and bid >= unit) and (NS.C.red .. "the starting bid must be under the price|r") or ("bids from " .. NS.money(bid) .. (unit and "" or ", no buyout"))) end
   if d then table.insert(parts, "deposit " .. NS.money(d)) end
   SL.depText:SetText(table.concat(parts, "; "))
 end
@@ -834,10 +856,44 @@ function BR.deal()
     if BR.cur and BR.cur.id == row.id and BR.cur.q == q and BR.cur.commodity then return BR.cur end
     BR.cur = {id = row.id, u = l.u, q = math.max(1, math.floor(q)), commodity = true}
   else
+    -- (2.18.0) an auction with only a bid can't be bought out: Bid is the way
+    if not l.buyout then return nil end
     if BR.cur and BR.cur.auctionID == l.auctionID then return BR.cur end
     BR.cur = {id = row.key, u = l.u, q = l.q or 1, auctionID = l.auctionID, buyout = l.buyout, commodity = false}
   end
   return BR.cur
+end
+-- (2.18.0) bids on gear: one auction picked (not yours), the bid typed in Your bid. Returns the listing it bids on,
+-- or nil and why not.
+function BR.bidPick()
+  local row, l = BR.pick, BR.sel
+  if not (row and l) then return nil, "pick an auction first" end
+  if BR.commodity then return nil, "stackable goods are bought by quantity: no bids" end
+  if BR.sels and #BR.sels > 1 then return nil, "pick one auction to bid on" end
+  if l.mine then return nil, "that one is yours" end
+  if not (l.auctionID and l.minBid) then return nil, "the auction house takes no bid on this one" end
+  return l
+end
+-- is amount a bid the auction house will take on listing l? false and why when it isn't
+function BR.bidOk(l, amount)
+  if not amount then return false, "type your bid (12g 34s, 250s or 3.5)" end
+  if l.myBid then return false, "you're already the highest bidder" end
+  if amount < l.minBid then return false, "the least you can bid is " .. NS.money(l.minBid, true) end
+  if l.buyout and amount >= l.buyout then return false, "that's the buyout or more: use Buy" end
+  local money = NS.V(rawget(_G, "GetMoney"))
+  if type(money) == "number" and amount > money then return false, "you don't have that much gold" end
+  return true
+end
+-- the bid the Bid button places, kept while it's the same auction and amount
+function BR.bidDeal()
+  local l = BR.bidPick()
+  if not l then return nil end
+  local amount = BR.bidBox and NS.parseMoney(BR.bidBox:GetText())
+  if not (amount and BR.bidOk(l, amount)) then return nil end
+  local c = BR.bidCur
+  if c and c.auctionID == l.auctionID and c.bid == amount then return c end
+  BR.bidCur = {id = BR.pick.key, u = l.u, q = l.q or 1, auctionID = l.auctionID, bid = amount, commodity = false}
+  return BR.bidCur
 end
 -- (2.11.0) the search box's x: back to before any search. The category and the qualities picked stay; results still
 -- on their way are dropped (they come back with nothing waiting for them).
@@ -1027,7 +1083,9 @@ UI.addPage("browse", "Browse", function(pf, K)
   BR.lst = K.list(P, LW - 16, H - TOP - 198, {
     {"Each", 100, function(l) return NS.money(l.u) end, right = true},
     {"Qty", 56, function(l) return tostring(l.q or 1) end, right = true},
-    {"", 90, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
+    -- (2.18.0) yours, your bid on it, or an auction that only takes bids
+    {"", 90, function(l) return l.mine and (NS.C.grey .. "yours|r") or l.myBid and (NS.C.green .. "your bid|r")
+      or l.bidOnly and (NS.C.gold .. "bid only|r") or l.bid and (NS.C.grey .. "has bids|r") or "" end},
   }, 22, function(l) BR.click(l) end)
   BR.lst.chosen = function(l) return BR.isPicked(l) end
   BR.lst:SetPoint("TOPLEFT", 8, -78)
@@ -1041,6 +1099,21 @@ UI.addPage("browse", "Browse", function(pf, K)
   q:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   q:SetScript("OnTextChanged", function(_, user) if user and NS.buy.state then NS.buy.reset() end end)
   BR.qtyBox, BR.qtyLabel, BR.qtyHolder = q, ql, qh
+  -- (2.18.0) Your bid: gear only, in How many's place; it starts at the least the auction house takes
+  local bl = K.label(P, "Your bid"); bl:SetPoint("BOTTOMLEFT", 12, 98)
+  local bh = CreateFrame("Frame", nil, P); bh:SetSize(84, 26); bh:SetPoint("BOTTOMLEFT", 12, 68)
+  K.dress(bh, C.deep, 1, C.edge, 8)
+  local bb = CreateFrame("EditBox", nil, bh)
+  bb:SetPoint("TOPLEFT", 8, -2); bb:SetPoint("BOTTOMRIGHT", -8, 2)
+  bb:SetFont(K.FONT, 13, ""); bb:SetAutoFocus(false)
+  bb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  bb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  bb:SetScript("OnTextChanged", function(_, user)
+    if not user then return end
+    if NS.buy.state and NS.buy.state.kind == "bid" then NS.buy.reset() end
+    BR.refresh()
+  end)
+  BR.bidBox, BR.bidLabel, BR.bidHolder = bb, bl, bh
   BR.buyText = K.text(P, 11, C.text); BR.buyText:SetPoint("BOTTOMLEFT", 104, 74); BR.buyText:SetWidth(LW - 116); BR.buyText:SetWordWrap(true)
   BR.buyBtn = K.button(P, "Buy", LW - 24 - 96, 30, true)
   BR.buyBtn:SetPoint("BOTTOMLEFT", 12, 14)
@@ -1048,13 +1121,27 @@ UI.addPage("browse", "Browse", function(pf, K)
   BR.buyBtn:SetScript("OnClick", function()
     local d, st = BR.deal(), NS.buy.state
     local ok, why
-    if st and st.step == "confirm" and st.deal == d then ok, why = NS.buy.confirm() else ok, why = NS.buy.start(d) end
+    if st and st.step == "confirm" and (st.deal == d or (st.kind == "bid" and st.deal == BR.bidCur)) then ok, why = NS.buy.confirm() else ok, why = NS.buy.start(d) end
     if ok == false and why then NS.say(why) end
     BR.refresh()
   end)
   BR.cancel = K.button(P, "Cancel", 88, 30)
   BR.cancel:SetPoint("BOTTOMRIGHT", -12, 14)
   BR.cancel:SetScript("OnClick", function() NS.buy.reset(); BR.refresh() end)
+  -- (2.18.0) Bid sits where Cancel does while nothing is being bought: first click shows the bid, Confirm places it
+  BR.bidBtn = K.button(P, "Bid", 88, 30)
+  BR.bidBtn:SetPoint("BOTTOMRIGHT", -12, 14)
+  BR.bidBtn.tip = "Bid what's in Your bid on the auction picked. The first click shows the bid; Confirm places it. If someone bids more, the auction house mails your gold back."
+  BR.bidBtn:SetScript("OnClick", function()
+    local l, why = BR.bidPick()
+    if not l then NS.say(why); return end
+    local ok
+    ok, why = BR.bidOk(l, NS.parseMoney(BR.bidBox:GetText()))
+    if not ok then NS.say(why); return end
+    ok, why = NS.buy.start(BR.bidDeal())
+    if ok == false and why then NS.say(why) end
+    BR.refresh()
+  end)
 end, function() BR.refresh() end, "first")
 function BR.refresh()
   if not BR.list then return end
@@ -1090,6 +1177,24 @@ function BR.refresh()
   local sq = BR.commodity and row ~= nil
   BR.qtyBox:SetShown(sq); BR.qtyLabel:SetShown(sq); BR.qtyHolder:SetShown(sq)
   BR.listButtons(row)
+  -- (2.18.0) Your bid and Bid: gear with one auction picked; the box starts at its least bid each time the pick changes
+  local bl = BR.bidPick()
+  local gear = row ~= nil and not BR.commodity and not BR.loading
+  BR.bidBox:SetShown(gear); BR.bidLabel:SetShown(gear); BR.bidHolder:SetShown(gear)
+  if BR.bidFor ~= bl then
+    BR.bidFor = bl
+    BR.bidBox:SetText(bl and NS.money(bl.minBid, true) or "")
+  end
+  local bst = NS.buy.state
+  local bidding = bst and bst.kind == "bid" and bst.deal == BR.bidCur
+  BR.bidBtn:SetShown(gear and not bidding and not (bst and bst.deal == BR.deal()))
+  BR.cancel:SetShown(not BR.bidBtn:IsShown())
+  if gear then
+    local _, bwhy = BR.bidPick()
+    local bok = bl ~= nil
+    if bok then bok, bwhy = BR.bidOk(bl, NS.parseMoney(BR.bidBox:GetText())) end
+    BR.bidBtn:SetUsable(bok and NS.ahOpen, not NS.ahOpen and "open the auction house first" or bwhy)
+  end
   if not row then
     BR.name:SetText("Pick an item"); BR.sub:SetText("Its listings show here, cheapest first.")
     BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "pick an item"); BR.cancel:SetUsable(false)
@@ -1099,12 +1204,21 @@ function BR.refresh()
   local bi = NS.P.info(row.key)
   BR.sub:SetText("Snatch at " .. NS.money(bi.buy) .. "  Goblin's haul " .. NS.money(bi.sell) .. NS.C.grey .. (BR.commodity and "  bought by quantity" or "  bought one auction at a time") .. "|r")
   local d, st = BR.deal(), NS.buy.state
-  if st and st.deal ~= d then st = nil end
-  if not d then
-    BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "nothing to buy: only your own are up"); BR.cancel:SetUsable(false)
+  if st and st.deal ~= d and not bidding then st = nil end
+  if st and st.kind == "bid" then
+    -- (2.18.0) a bid waiting for Confirm, or on its way
+    if st.step == "confirm" then
+      BR.buyText:SetText(string.format("Bid %s on this auction", NS.money(st.total)) .. (bl and bl.buyout and (NS.C.grey .. "\nbuyout " .. NS.money(bl.buyout) .. "|r") or ""))
+      BR.buyBtn:SetLabel("Confirm bid " .. NS.money(st.total, true)); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(true)
+    else
+      BR.buyText:SetText(NS.C.grey .. "bidding...|r"); BR.buyBtn:SetLabel("Bidding..."); BR.buyBtn:SetUsable(false, "waiting for the auction house"); BR.cancel:SetUsable(false)
+    end
+  elseif not d then
+    BR.buyText:SetText(bl and BR.bidNote(bl) or ""); BR.buyBtn:SetLabel("Buy")
+    BR.buyBtn:SetUsable(false, bl and bl.bidOnly and "this auction only takes bids: use Bid" or "nothing to buy: only your own are up"); BR.cancel:SetUsable(false)
   elseif not st then
     if d.queue then BR.buyText:SetText(string.format("%d auctions, %s in all", #d.queue, NS.money(d.sum)) .. BR.listNote(row))
-    else BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u)) .. BR.listNote(row)) end
+    else BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u)) .. (bl and ("\n" .. BR.bidNote(bl)) or "") .. BR.listNote(row)) end
     BR.buyBtn:SetLabel(d.queue and ("Buy " .. #d.queue) or "Buy"); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(false)
   elseif st.step == "confirm" and st.queue then
     BR.buyText:SetText(string.format("%d of %d: %s%s", st.i, #st.queue, NS.money(st.total), st.i > 1 and (NS.C.grey .. "  (" .. NS.money(st.spent) .. " spent)|r") or ""))
@@ -1119,6 +1233,10 @@ function BR.refresh()
   end
 end
 for _, e in ipairs({"LG_BROWSE", "LG_BUY"}) do NS.on(e, function() if UI.current == "browse" then UI.refresh() end end) end
+-- (2.18.0) under the price: the auction's next bid, and whether it has bids (yours or someone's)
+function BR.bidNote(l)
+  return NS.C.grey .. "next bid " .. NS.money(l.minBid) .. (l.myBid and ", yours is highest" or l.bid and ", has bids" or "") .. "|r"
+end
 -- (2.17.0) Favorites with nothing to show: why
 function BR.favEmpty()
   if NS.lists.favCount() == 0 then return "No favorites yet. Pick an item (here, on the Database or with /goblin fav) and click Favorite." end

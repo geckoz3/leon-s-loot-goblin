@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.18.0 (2026-12-19)
+- **Bid on Browse.** Gear can now be bid on, not only bought out.
+  - Pick one auction of a piece of gear: **Your bid** (where How many is for stackable goods) starts at the least the
+    auction house will take. **Bid** (where Cancel sits) shows the bid; **Confirm bid** places it. Two clicks, as for
+    buying. If someone bids more, the auction house mails your gold back.
+  - The listings now also show auctions that only take bids (no buyout), marked **bid only** and priced by their next
+    bid. **has bids** marks an auction someone has bid on, and **your bid** one where yours is the highest.
+  - Under the price, the auction's next bid. Bid says why it's grey: under the least bid, at or over the buyout (use
+    Buy), already your bid, or more gold than you have. Stackable goods are still bought by quantity, with no bids.
+- **Starting bid on Sell.** Beside **Price each** (the buyout), gear has a **Starting bid** box: buyers can bid from
+  there up, or buy it out. Empty, the auction is buyout only, as before. With Price each empty and a starting bid, the
+  auction only takes bids. The line under the boxes and the post's chat line say where bids open. Stackable goods say
+  "no bids" in its place.
+- **Self-check:** a new "Bids on gear" line: whether the game says each gear listing's next bid and bidder.
+
 ## 2.17.2 (2026-12-19)
 - **CurseForge.** Leon's Loot Goblin now has its own CurseForge project, so new versions can be downloaded and kept
   up to date from there. Nothing changes in game: your saved data and settings stay as they are.

@@ -310,6 +310,20 @@ add("lists", "Favorites and shopping lists", function()
   local status = (f and mk and type(k) == "table") and "pass" or "warn"
   return status, base .. "; " .. cnt .. "; " .. key
 end)
+-- (2.18.0) bidding: the game calls a bid needs, and whether gear listings say their least next bid (minBid), as on
+-- retail. Without minBid, Browse can't offer a bid on that auction (a buyout-only auction has none).
+add("bids", "Bids on gear", function()
+  need(NS.browse and NS.browse.bidPick, "no bidding in this build")
+  local place = AH("PlaceBid")
+  if not place then return "fail", "no PlaceBid: neither bids nor buying gear can work" end
+  local guid = NS.V(rawget(_G, "UnitGUID"), "player")
+  local s = NS.scan.bidSeen
+  need(s and s.n > 0, "pick a piece of gear on Browse (its listings), then run the self-check again")
+  local detail = string.format("%d gear listings read: %d say their next bid (minBid), %d name a bidder; your GUID %s", s.n, s.minBid, s.bidder, guid and "known" or "unknown")
+  -- an auction posted with a buyout only takes no bids, so none with a next bid is normal on a quiet item
+  if s.minBid == 0 then detail = detail .. " (none take bids, or the game doesn't say: try an item with bids)" end
+  return guid and "pass" or "warn", detail
+end)
 add("ledger", "Ledger reads the auction house's mail", function()
   local p = NS.ledger.patterns()
   need(p.expired, "no expired-mail wording")

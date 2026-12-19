@@ -14,6 +14,9 @@ with the same look.
   ones can't fool them.
 - **Deals**: bargains under value or under their disenchant worth, and items a vendor pays more for. Buy them right
   there: Buy checks the price now, Confirm buys.
+- **Favorites**: star the items you watch, search just them, and check all their prices in one go.
+- **Shopping lists**: lists of what to buy that count down as you buy. Buy next opens each item with How many filled
+  in. Leon's Academy's Skill-Up Helper sends what a skill-up route still needs straight to a list.
 - **Database**: search 33,000 items, with a 30-day price chart and what each disenchants into.
 - **Charts**: one item, a category or the whole market over 7, 14, 30 or 90 days, and your own gold in and out.
   Rest the mouse on any day for its numbers.

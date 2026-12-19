@@ -159,6 +159,24 @@ UI.addPage("database", "Database", function(pf, K)
   local dl = K.label(P, "Disenchant"); dl:SetPoint("TOPLEFT", 14, -290)
   DB.de = K.text(P, 12, C.text); DB.de:SetPoint("TOPLEFT", 14, -306); DB.de:SetWidth(PW - 28)
   DB.de:SetWordWrap(true); DB.de:SetJustifyV("TOP")
+  -- (2.17.0) a favorite or not, and onto the shopping list
+  local hw = math.floor((PW - 28 - 8) / 2)
+  DB.favBtn = K.button(P, "Favorite", hw, 24)
+  DB.favBtn:SetPoint("BOTTOMLEFT", 14, 50)
+  DB.favBtn:SetScript("OnClick", function()
+    if not DB.sel then return end
+    local on = NS.lists.toggleFav(DB.sel)
+    NS.say(UI.nameOf(DB.sel) .. (on and " is a favorite now." or " is no longer a favorite."))
+  end)
+  DB.listBtn = K.button(P, "Add to list", hw, 24)
+  DB.listBtn:SetPoint("LEFT", DB.favBtn, "RIGHT", 8, 0)
+  DB.listBtn:SetScript("OnClick", function()
+    if not DB.sel then return end
+    local LS = NS.lists
+    local l = LS.curOrNew()
+    local ok, it = LS.add(l, DB.sel, 1)
+    if ok then NS.say(string.format("%s: %d to buy on %s (change it on Shopping lists).", UI.nameOf(DB.sel), it.n, l.name)) else NS.say(it) end
+  end)
   DB.find = K.button(P, "Find in the auction house", PW - 28, 28, true)
   DB.find:SetPoint("BOTTOMLEFT", 14, 14)
   DB.find:SetScript("OnClick", function()
@@ -182,6 +200,15 @@ function DB.refresh()
   DB.list:Draw()
   DB.show()
   DB.find:SetUsable(NS.ahOpen and DB.sel ~= nil, "open the auction house first")
+  -- (2.17.0)
+  if DB.favBtn and NS.lists then
+    local fav = DB.sel ~= nil and NS.lists.isFav(DB.sel)
+    DB.favBtn:SetUsable(DB.sel ~= nil, "pick an item first"); DB.favBtn:SetOn(fav)
+    DB.favBtn.tip = fav and "One of your favorites (Browse > Favorites). Click to take it off." or "Make it a favorite: it shows under Favorites on Browse."
+    local l = NS.lists.cur()
+    DB.listBtn:SetUsable(DB.sel ~= nil, "pick an item first")
+    DB.listBtn.tip = "Put 1 on " .. (l and ("the shopping list " .. l.name) or "a new shopping list") .. "; change how many on Shopping lists."
+  end
 end
 NS.on("LG_PRICES", function() DB.dirty = true end)
 -- (2.14.0) sorting the list: nil keeps the search's order (most valuable first); "name", "ilvl" (highest first on the
@@ -436,14 +463,15 @@ local LK = {}
 NS.link = LK
 -- the page a shift-click goes to now, or nil
 function LK.target()
-  for _, b in ipairs({{NS.browse.box, "browse"}, {DB.box, "database"}, {CH.box, "charts"}}) do
+  local LS = NS.lists
+  for _, b in ipairs({{NS.browse.box, "browse"}, {DB.box, "database"}, {CH.box, "charts"}, {LS and LS.itemBox, "shopping"}, {LS and LS.countBox, "shopping"}}) do
     if b[1] and b[1].HasFocus and b[1]:HasFocus() then return b[2] end
   end
   if not (UI.frame and UI.frame:IsShown()) then return nil end
   local active = rawget(_G, "ChatEdit_GetActiveWindow")
   if active and NS.V(active) then return nil end
   local p = UI.current
-  if p == "browse" or p == "database" or p == "charts" then return p end
+  if p == "browse" or p == "database" or p == "charts" or p == "shopping" then return p end
 end
 function LK.put(link)
   if type(link) ~= "string" or not link:find("|Hitem:") then return false end
@@ -457,7 +485,10 @@ function LK.put(link)
   LK.last, LK.at = link, now
   local name = NS.item(NS.baseId(key)) or link:match("|h%[(.-)%]|h")
   if not name then return false end
-  if page == "browse" then
+  if page == "shopping" then
+    -- (2.17.0) Shopping lists: into the add box, to add with How many
+    NS.lists.put(key)
+  elseif page == "browse" then
     local box = NS.browse.box
     box:SetText(name); box:ClearFocus()
     local ok, why = NS.browse.search(name, key)

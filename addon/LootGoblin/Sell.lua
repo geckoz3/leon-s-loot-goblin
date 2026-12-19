@@ -471,9 +471,13 @@ function BR.buildTree()
   BR.open = {}
 end
 BR.buildTree()
--- the category list as shown: All, then each category, and the subcategories of open ones, indented
+-- (2.17.0) Favorites: a category of its own, second in the list. Picked, the results are your favorites (Lists.lua)
+-- with their last prices, the search box searches them by name, and Refresh checks each one's listings now.
+BR.FAV = {name = "Favorites", filters = {}, subs = {}, fav = true}
+function BR.favMode() return BR.node == BR.FAV end
+-- the category list as shown: All, Favorites, then each category, and the subcategories of open ones, indented
 function BR.visible()
-  local out = {{name = "All", depth = 0}}
+  local out = {{name = "All", depth = 0}, {name = "Favorites", depth = 0, node = BR.FAV}}
   local function add(list, depth)
     for _, n in ipairs(list) do
       table.insert(out, {name = n.name, depth = depth, node = n})
@@ -542,6 +546,7 @@ function BR.split(text)
 end
 -- want: (2.4.0) a price key to open when the results come back (a shift-clicked item)
 function BR.search(text, want, suffix)
+  if BR.favMode() then return BR.favSearch(text) end
   if not NS.ahOpen then return false, "open the auction house first" end
   if NS.scan.busy == "quick" then return false, "wait for the quick scan to finish" end
   if not AH("SendBrowseQuery") then return false, "this client has no auction house browse search" end
@@ -552,6 +557,25 @@ function BR.search(text, want, suffix)
   BR.want, BR.suffix, BR.pages, BR.renew = want, suffix, 1, nil
   if NS.buy.state then NS.buy.reset() end
   BR.send(text)
+  NS.emit("LG_BROWSE")
+  return true
+end
+-- (2.17.0) your favorites whose name has the text in it, as results: their lowest and count from the last scan or
+-- live look. Works away from the auction house; picking one looks up its listings (at the auction house).
+function BR.favSearch(text, keep)
+  local LS = NS.lists
+  if not LS then return false, "no favorites in this build" end
+  text = tostring(text or "")
+  BR.text = text
+  if BR.box and BR.box:GetText() ~= text then BR.box:SetText(text) end
+  local out = {}
+  for _, key in ipairs(LS.favKeys(text)) do
+    local it = NS.P.item(key)
+    table.insert(out, {key = key, id = NS.baseId(key), itemKey = LS.itemKey(key), lo = it and it.lo, q = it and it.q or 0, fav = true})
+  end
+  if keep then BR.keepPick(out) else BR.pick, BR.listings, BR.sel, BR.sels, BR.cur = nil, {}, nil, {}, nil end
+  BR.results, BR.waiting, BR.more, BR.full, BR.want, BR.suffix, BR.pages, BR.renew = out, false, nil, true, nil, nil, 1, nil
+  BR.at = NS.now()
   NS.emit("LG_BROWSE")
   return true
 end
@@ -581,6 +605,12 @@ end
 -- loaded). The old results stay on screen until the new ones are in, and the picked item and its listings stay.
 function BR.again()
   if BR.text == nil then return false, "search first" end
+  -- (2.17.0) on Favorites: every favorite shown, its listings looked up now, one after another
+  if BR.favMode() then
+    local keys = {}
+    for _, r in ipairs(BR.view()) do table.insert(keys, r.key) end
+    return NS.lists.check(keys, "favorites")
+  end
   if BR.waiting or BR.renew then return false, "already searching" end
   local ok, why = BR.ready()
   if not ok then return false, why end
@@ -616,9 +646,9 @@ function BR.view()
   local function v(r)
     if k == "name" then return (BR.info(r)):lower()
     elseif k == "qty" then return r.q or 0
-    elseif k == "pct" then local gv = NS.P.buy(r.key); return gv and gv > 0 and r.lo / gv or math.huge
+    elseif k == "pct" then local gv = NS.P.buy(r.key); return gv and gv > 0 and r.lo and r.lo / gv or math.huge
     elseif k == "ilvl" then return BR.ilvl(r)
-    else return r.lo or 0 end
+    else return r.lo or math.huge end
   end
   for i, r in ipairs(out) do r.order, r.sv = i, v(r) end
   table.sort(out, function(a, b)
@@ -714,7 +744,10 @@ function BR.select(row, keep)
     if #BR.sels > 0 then BR.sel = BR.sels[1]
     else for _, l in ipairs(out.rows) do if not l.mine then BR.sel = l; BR.sels = {l}; break end end end
     local typed = before and BR.qtyBox and tonumber(BR.qtyBox:GetText() or "")
-    if BR.qtyBox and BR.commodity and not typed then BR.qtyBox:SetText(tostring(BR.sel and BR.sel.q or 1)) end
+    -- (2.17.0) on the current shopping list: How many starts at what's left to buy
+    local li = NS.lists and NS.lists.onCur(row.key)
+    local left = li and NS.lists.left(li) or 0
+    if BR.qtyBox and BR.commodity and not typed then BR.qtyBox:SetText(tostring(left > 0 and left or (BR.sel and BR.sel.q or 1))) end
     NS.emit("LG_BROWSE")
   end)
   if not ok then BR.loading = false end
@@ -819,6 +852,8 @@ NS.on("LG_BOUGHT", function() if BR.pick then BR.select(BR.pick) end end)
 NS.on("AUCTION_HOUSE_CLOSED", function()
   BR.results, BR.listings, BR.pick, BR.sel, BR.waiting, BR.cur = {}, {}, nil, nil, false, nil
   BR.renew, BR.loading = nil, false
+  -- (2.17.0) Favorites still lists them away from the auction house
+  if BR.favMode() then BR.favSearch(BR.text or "") end
 end)
 -- (2.12.0) the Refresh buttons follow the auction house's throttle: grey while it's busy, back when it's ready
 for _, e in ipairs({"LG_THROTTLE_READY", "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED",
@@ -922,8 +957,13 @@ UI.addPage("browse", "Browse", function(pf, K)
     return string.rep("   ", r.depth) .. mark .. r.name
   end}}, 22, function(r)
     if r.node and #r.node.subs > 0 and (BR.node == r.node or not BR.open[r.node]) then BR.open[r.node] = not BR.open[r.node] end
+    -- (2.17.0) into or out of Favorites: what's on screen belongs to the other, so it goes
+    if (BR.node == BR.FAV) ~= (r.node == BR.FAV) then
+      BR.results, BR.listings, BR.pick, BR.sel, BR.sels, BR.cur, BR.text = {}, {}, nil, nil, {}, nil, nil
+      if NS.buy.state then NS.buy.reset() end
+    end
     BR.node = r.node
-    if NS.ahOpen then local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end else BR.refresh() end
+    if NS.ahOpen or r.node == BR.FAV then local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end else BR.refresh() end
   end)
   BR.catList.chosen = function(r) return r.node == BR.node end
   BR.catList:SetPoint("TOPLEFT", 0, -TOP)
@@ -939,7 +979,7 @@ UI.addPage("browse", "Browse", function(pf, K)
     {"Lowest", 78, function(r) return NS.money(r.lo) end, right = true, sort = "price"},
     {"Up", 44, function(r) return tostring(r.q) end, right = true, sort = "qty"},
     -- (2.15.0) the lowest against Snatch at: 100% or under is a buy that resells at a good profit
-    {"Value", 50, function(r) local v = NS.P.buy(r.key); return v and v > 0 and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true, sort = "pct"},
+    {"Value", 50, function(r) local v = NS.P.buy(r.key); return v and v > 0 and r.lo and (math.floor(r.lo / v * 100 + 0.5) .. "%") or "" end, right = true, sort = "pct"},
   }, 22, function(r) BR.select(r) end, function(k) BR.sortBy(k) end)
   BR.list:SetPoint("TOPLEFT", CW + 10, -TOP)
   -- the picked item's listings and the buy bar
@@ -953,13 +993,44 @@ UI.addPage("browse", "Browse", function(pf, K)
     function() return BR.listAt end, "These listings were")
   BR.recheckBtn:SetScript("OnClick", function() local ok, why = BR.recheck(); if not ok then NS.say(why) end end)
   BR.sub = K.text(P, 11, C.mute); BR.sub:SetPoint("TOPLEFT", 12, -30); BR.sub:SetWidth(LW - 24)
-  BR.lst = K.list(P, LW - 16, H - TOP - 170, {
+  -- (2.17.0) the picked item: a favorite or not, onto the shopping list, and the list's next item
+  local bw = math.floor((LW - 24 - 12) / 3)
+  BR.favBtn = K.button(P, "Favorite", bw, 22)
+  BR.favBtn:SetPoint("TOPLEFT", 12, -48)
+  BR.favBtn:SetScript("OnClick", function()
+    if not BR.pick then return end
+    local on = NS.lists.toggleFav(BR.pick.key)
+    NS.say(UI.nameOf(BR.pick.key) .. (on and " is a favorite now." or " is no longer a favorite."))
+  end)
+  BR.listBtn = K.button(P, "Add to list", bw, 22)
+  BR.listBtn:SetPoint("LEFT", BR.favBtn, "RIGHT", 6, 0)
+  BR.listBtn:SetScript("OnClick", function()
+    local row = BR.pick
+    if not row then return end
+    local LS = NS.lists
+    local l = LS.curOrNew()
+    local n = BR.commodity and tonumber(BR.qtyBox and BR.qtyBox:GetText() or "") or 1
+    local ok, it = LS.add(l, row.key, n)
+    if ok then NS.say(string.format("%s: %d to buy on %s.", UI.nameOf(row.key), it.n, l.name)) else NS.say(it) end
+  end)
+  BR.nextBtn = K.button(P, "Next item", bw, 22)
+  BR.nextBtn:SetPoint("LEFT", BR.listBtn, "RIGHT", 6, 0)
+  BR.nextBtn:SetScript("OnClick", function()
+    local LS = NS.lists
+    local l = LS.cur()
+    local it = l and LS.nextOf(l, BR.pick and BR.pick.key or LS.sel)
+    if not it then return end
+    LS.sel = it.key
+    local ok, why = LS.findOnBrowse(it.key)
+    if not ok then NS.say(why) end
+  end)
+  BR.lst = K.list(P, LW - 16, H - TOP - 198, {
     {"Each", 100, function(l) return NS.money(l.u) end, right = true},
     {"Qty", 56, function(l) return tostring(l.q or 1) end, right = true},
     {"", 90, function(l) return l.mine and (NS.C.grey .. "yours|r") or "" end},
   }, 22, function(l) BR.click(l) end)
   BR.lst.chosen = function(l) return BR.isPicked(l) end
-  BR.lst:SetPoint("TOPLEFT", 8, -50)
+  BR.lst:SetPoint("TOPLEFT", 8, -78)
   local ql = K.label(P, "How many"); ql:SetPoint("BOTTOMLEFT", 12, 98)
   local qh = CreateFrame("Frame", nil, P); qh:SetSize(80, 26); qh:SetPoint("BOTTOMLEFT", 12, 68)
   K.dress(qh, C.deep, 1, C.edge, 8)
@@ -992,28 +1063,33 @@ function BR.refresh()
   BR.list.sortKey, BR.list.sortDesc = BR.sortKey, BR.sortDesc
   BR.list.selected = BR.pick
   for _, b in ipairs(BR.lvlBoxes) do b.hint:SetShown((b:GetText() or "") == "") end
-  BR.list:SetData(BR.view(), not NS.ahOpen and "Open the auction house to browse it." or BR.waiting and "Searching..."
+  local fav = BR.favMode()
+  BR.hint:SetText(fav and "Search your favorites..." or "Search the auction house...  (\"of the Owl\" finds suffixes)")
+  BR.list:SetData(BR.view(), fav and BR.favEmpty() or not NS.ahOpen and "Open the auction house to browse it." or BR.waiting and "Searching..."
     or (#BR.results > 0 and "None of these match the qualities" .. (BR.lvlOn() and " and item levels" or "") .. " picked"
       .. (BR.suffix and (" and \"" .. BR.suffix .. "\"") or "") .. "."
       .. (BR.lvlOn() and not BR.full and " More results may have some." or ""))
     or "Type a name (or nothing, for everything) and press Search.")
-  BR.go:SetUsable(NS.ahOpen, "open the auction house first")
+  BR.go:SetUsable(NS.ahOpen or fav, "open the auction house first")
   BR.moreBtn:SetUsable(NS.ahOpen and #BR.results > 0 and not BR.full, BR.full and "that's every result" or "search first")
   local row = BR.pick
   -- (2.12.0) the Refresh buttons: grey, with the reason, while a refresh can't go out
   local rok, rwhy = BR.ready()
   local aok, awhy = rok, rwhy
   if aok and BR.text == nil then aok, awhy = false, "search first"
-  elseif aok and (BR.waiting or BR.renew) then aok, awhy = false, "searching now" end
+  elseif aok and (BR.waiting or BR.renew) then aok, awhy = false, "searching now"
+  elseif aok and NS.lists and NS.lists.Q then aok, awhy = false, NS.lists.checking() end
+  if not NS.ahOpen then aok, awhy = false, "open the auction house first" end
   BR.againBtn:SetUsable(aok, awhy)
   local iok, iwhy = rok, rwhy
   if iok and not row then iok, iwhy = false, "pick an item first"
   elseif iok and BR.loading then iok, iwhy = false, "looking up its listings now" end
   BR.recheckBtn:SetUsable(iok, iwhy)
   BR.lst.selected = nil
-  BR.lst:SetData(BR.listings, row and (BR.loading and "Looking up its listings..." or "None listed now.") or "")
+  BR.lst:SetData(BR.listings, row and (BR.loading and "Looking up its listings..." or not NS.ahOpen and "Open the auction house to see its listings." or "None listed now.") or "")
   local sq = BR.commodity and row ~= nil
   BR.qtyBox:SetShown(sq); BR.qtyLabel:SetShown(sq); BR.qtyHolder:SetShown(sq)
+  BR.listButtons(row)
   if not row then
     BR.name:SetText("Pick an item"); BR.sub:SetText("Its listings show here, cheapest first.")
     BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "pick an item"); BR.cancel:SetUsable(false)
@@ -1027,8 +1103,8 @@ function BR.refresh()
   if not d then
     BR.buyText:SetText(""); BR.buyBtn:SetLabel("Buy"); BR.buyBtn:SetUsable(false, "nothing to buy: only your own are up"); BR.cancel:SetUsable(false)
   elseif not st then
-    if d.queue then BR.buyText:SetText(string.format("%d auctions, %s in all", #d.queue, NS.money(d.sum)))
-    else BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u))) end
+    if d.queue then BR.buyText:SetText(string.format("%d auctions, %s in all", #d.queue, NS.money(d.sum)) .. BR.listNote(row))
+    else BR.buyText:SetText(string.format("%d at %s each", d.q, NS.money(d.u)) .. BR.listNote(row)) end
     BR.buyBtn:SetLabel(d.queue and ("Buy " .. #d.queue) or "Buy"); BR.buyBtn:SetUsable(true); BR.cancel:SetUsable(false)
   elseif st.step == "confirm" and st.queue then
     BR.buyText:SetText(string.format("%d of %d: %s%s", st.i, #st.queue, NS.money(st.total), st.i > 1 and (NS.C.grey .. "  (" .. NS.money(st.spent) .. " spent)|r") or ""))
@@ -1043,3 +1119,35 @@ function BR.refresh()
   end
 end
 for _, e in ipairs({"LG_BROWSE", "LG_BUY"}) do NS.on(e, function() if UI.current == "browse" then UI.refresh() end end) end
+-- (2.17.0) Favorites with nothing to show: why
+function BR.favEmpty()
+  if NS.lists.favCount() == 0 then return "No favorites yet. Pick an item (here, on the Database or with /goblin fav) and click Favorite." end
+  if #BR.results > 0 then return "None of your favorites match the qualities" .. (BR.lvlOn() and " and item levels" or "") .. " picked." end
+  return "None of your favorites have \"" .. tostring(BR.text or "") .. "\" in their name."
+end
+-- (2.17.0) the listings panel's Favorite, Add to list and Next item buttons, for the picked item
+function BR.listButtons(row)
+  local LS = NS.lists
+  if not (LS and BR.favBtn) then return end
+  local fav = row and LS.isFav(row.key)
+  BR.favBtn:SetUsable(row ~= nil, "pick an item first")
+  BR.favBtn:SetOn(fav and true or false)
+  BR.favBtn.tip = fav and "One of your favorites (Favorites, in the categories). Click to take it off." or "Make it a favorite: it shows under Favorites, in the categories."
+  local l = LS.cur()
+  BR.listBtn:SetUsable(row ~= nil, "pick an item first")
+  BR.listBtn.tip = "Put it on " .. (l and ("the shopping list " .. l.name) or "a new shopping list") .. (BR.commodity and ", How many of it" or "") .. ". Shopping lists picks the list."
+  local nxt = l and LS.nextOf(l, row and row.key or LS.sel)
+  BR.nextBtn:SetUsable(nxt ~= nil, l and "nothing else left to buy on " .. l.name or "no shopping list yet")
+  BR.nextBtn.tip = nxt and ("Next on " .. l.name .. ": " .. UI.nameOf(nxt.key) .. ", " .. LS.left(nxt) .. " to buy.") or nil
+end
+-- (2.17.0) under the price to pay: how many are left to buy when it's on the current shopping list
+function BR.listNote(row)
+  local LS = NS.lists
+  if not (LS and row) then return "" end
+  local it, l = LS.onCur(row.key)
+  if not it then return "" end
+  local left = LS.left(it)
+  return "\n" .. NS.C.grey .. (left > 0 and (left .. " left to buy on " .. l.name) or ("all bought for " .. l.name)) .. "|r"
+end
+-- (2.17.0) a favorite added or taken off, or a price checked, while Favorites is up: the list follows
+NS.on("LG_LISTS", function() if BR.favMode() and BR.list then BR.favSearch(BR.text, true) end end)

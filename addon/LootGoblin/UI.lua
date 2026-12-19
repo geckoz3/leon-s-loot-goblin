@@ -460,6 +460,12 @@ UI.addPage("ledger", "Ledger", function(pf, K)
   UI.ledSeg = K.seg(top, {{"all", "All"}, {"sold", "Sold"}, {"bought", "Bought"}, {"posted", "Posted"}, {"expired", "Expired"}},
     function() return UI.ledgerKind end, function(v) UI.ledgerKind = v; UI.refresh() end, 72)
   UI.ledSeg:SetPoint("TOPRIGHT", -14, -10)
+  -- (2.21.0) at the mailbox: take the gold and items out of every auction house mail
+  local MP = NS.ledger.pickup
+  MP.ledBtn = K.button(top, "Take auction mail", 190, 24, true)
+  MP.ledBtn:SetPoint("TOPRIGHT", -14, -50)
+  MP.ledBtn:SetScript("OnClick", function() local ok, why = MP.start(); if not ok then NS.say(why) end end)
+  MP.sync()
   UI.ledList = K.list(pf, W, UI.BH - 94, {
     {"", 26, function(r)
       if not r.id and r.name then r.id = NS.ledger.idByName(r.name) end

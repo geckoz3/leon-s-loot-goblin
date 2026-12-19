@@ -88,6 +88,7 @@ NS.GUIDE = {
   {"Ledger", "Your auction house history on this realm.", {
     {"Sold and Bought", "From the auction house's mail: open your mailbox to bring them in."},
     {"Posted, Expired, Cancelled", "What you posted here, and what came back."},
+    {"Take auction mail", "At the mailbox, on the game's mailbox (or here, or /goblin mail): one click takes the gold and items out of every auction house mail, sales, outbid bids, expired, cancelled and won auctions. Mail from players and cash-on-delivery mail are left alone; it stops when your bags are full."},
   }},
   {"Database", "Every item, built in or scanned.", {
     {"Search", "Type part of a name: every item in the built-in data, plus every suffix variant you've scanned. Empty: your priced items, most valuable first. The x at the right of the box empties it."},

@@ -465,6 +465,7 @@ NS.HELP = {
   {"ledger", "open the Ledger"}, {"database", "open the Database"}, {"charts", "open Charts"}, {"settings", "open Settings"}, {"guide", "open the feature guide"},
   {"price <item>", "an item's prices in chat (shift-click it in)"},
   {"fav <item>", "make an item a favorite, or not (shift-click it in)"},
+  {"mail", "at the mailbox: take the gold and items out of every auction house mail"},
   {"selftest", "run the self-check, then /reload to save it"},
   {"reset", "put the window back in the middle"},
 }
@@ -491,6 +492,9 @@ function NS.slash(msg)
     if key == nil or not NS.lists then NS.say("shift-click an item after /goblin fav"); return end
     local on = NS.lists.toggleFav(key)
     NS.say((NS.fullName(key) or NS.item(NS.baseId(key))) .. (on and " is a favorite now (Browse > Favorites)." or " is no longer a favorite."))
+  elseif cmd == "mail" then
+    -- (2.21.0) mail pickup
+    local ok, why = NS.ledger.pickup.start(); if not ok then NS.say(why) end
   elseif cmd == "selftest" then if NS.selfCheck and NS.selfCheck.run then NS.selfCheck.run() end
   elseif cmd == "reset" then
     NS.cfg().pos = nil

@@ -1,10 +1,10 @@
--- Leon's Loot Goblin: selling. The Sell page lists what in your bags can go to the auction house, with its Goblin worth
+-- Leon's Loot Goblin: selling. The Sell page lists what in your bags can go to the auction house, with its Goblin's haul
 -- and the price it would post at; picking one checks its live listings first. Post posts it (one click, one post: the
 -- game only lets a click post) and picks the next item, so a run of clicks empties your bags at the right prices.
 -- My auctions lists your auctions, marks the ones someone has undercut, and cancels them one click at a time.
 --
 -- The posting price (SL.suggest): one step under the lowest other seller (Settings > Undercut), but never under the
--- floor: the higher of Floor% of Goblin worth (what it really sells for) and what a vendor pays plus the 5% cut. When the
+-- floor: the higher of Floor% of Goblin's haul (what it really sells for) and what a vendor pays plus the 5% cut. When the
 -- lowest is under the floor, the post waits at your floor instead of racing it down. With no listings it posts at Sell
 -- at; with no value and no listings there's no price, and you type one.
 local _, NS = ...
@@ -47,7 +47,7 @@ function SL.suggest(id, live)
   -- live: the lowest other seller now (false: nobody else is selling); nil: use the last scan
   local low
   if live == false then low = nil elseif live then low = live else low = it and it.lo end
-  -- (2.0.1) a Goblin worth over 3 times what it's selling for now is wrong (a bad scan) or stale: it neither sets the
+  -- (2.0.1) a Goblin's haul over 3 times what it's selling for now is wrong (a bad scan) or stale: it neither sets the
   -- floor nor holds the price; the market leads
   local doubt = v and low and v > low * 3
   if doubt then v = nil end
@@ -64,9 +64,9 @@ function SL.suggest(id, live)
     elseif u == "pct5" then p = low * 0.95
     elseif u == "silver" then p = low - 100
     else p = low - 1 end
-    why = doubt and "under the lowest (Goblin worth is far above the market, so it's ignored)" or "under the lowest"
+    why = doubt and "under the lowest (Goblin's haul is far above the market, so it's ignored)" or "under the lowest"
     if p < floor then
-      -- (2.0.2) at your floor, not up at Goblin worth: as close to the market as your floor allows
+      -- (2.0.2) at your floor, not up at Goblin's haul: as close to the market as your floor allows
       p, why = floor, "the lowest is under your floor: at your floor"
     end
   elseif v then p, why = v, "nobody else is selling: at value"
@@ -207,7 +207,7 @@ UI.addPage("sell", "Sell", function(pf, K)
     {"In your bags", LW - 242, function(r) return UI.nameOf(r.key) end},
     {"Qty", 40, function(r) return tostring(r.count) end, right = true},
     {"Posts at", 84, function(r) return r.price and NS.money(r.price) or (NS.C.grey .. "-|r") end, right = true},
-    {"Goblin worth", 90, function(r) return NS.money(r.v) end, right = true},
+    {"Goblin's haul", 90, function(r) return NS.money(r.v) end, right = true},
   }, 22, function(r) SL.select(r) end)
   SL.list:SetPoint("TOPLEFT")
   local P = UI.section(pf, K, LW + 10, 0, W - LW - 10, H, "Post")
@@ -216,7 +216,7 @@ UI.addPage("sell", "Sell", function(pf, K)
   SL.name = K.text(P, 13, C.text, K.BOLD); SL.name:SetPoint("TOPLEFT", 60, -42); SL.name:SetWidth(PW - 74)
   SL.have = K.text(P, 11, C.mute); SL.have:SetPoint("TOPLEFT", 60, -60)
   SL.lines = {}
-  local L = {{"value", "Goblin worth"}, {"low", "Lowest other seller"}, {"vendor", "A vendor pays"}, {"floor", "Your floor"}}
+  local L = {{"value", "Goblin's haul"}, {"low", "Lowest other seller"}, {"vendor", "A vendor pays"}, {"floor", "Your floor"}}
   for i, x in ipairs(L) do
     local l = K.text(P, 12, C.mute); l:SetPoint("TOPLEFT", 14, -92 - (i - 1) * 20); l:SetText(x[2])
     local v = K.text(P, 12, C.text); v:SetPoint("TOPRIGHT", -14, -92 - (i - 1) * 20); v:SetJustifyH("RIGHT"); v:SetWidth(PW - 150)
@@ -306,7 +306,7 @@ function SL.show(reprice)
   local live = r.live or nil
   local price, why, parts = SL.suggest(r.key, r.live)
   r.price = price
-  -- (2.13.0) Goblin worth, and what it rests on: sales seen, or days of scans
+  -- (2.13.0) Goblin's haul, and what it rests on: sales seen, or days of scans
   local inf = NS.P.info(r.key)
   local days = inf.days or 0
   local from = inf.fromSales and (inf.sales .. " sales") or (days > 0 and (days .. (days == 1 and " day" or " days"))) or nil
@@ -1097,7 +1097,7 @@ function BR.refresh()
   end
   BR.name:SetText(UI.nameOf(row.key))
   local bi = NS.P.info(row.key)
-  BR.sub:SetText("Snatch at " .. NS.money(bi.buy) .. "  Goblin worth " .. NS.money(bi.sell) .. NS.C.grey .. (BR.commodity and "  bought by quantity" or "  bought one auction at a time") .. "|r")
+  BR.sub:SetText("Snatch at " .. NS.money(bi.buy) .. "  Goblin's haul " .. NS.money(bi.sell) .. NS.C.grey .. (BR.commodity and "  bought by quantity" or "  bought one auction at a time") .. "|r")
   local d, st = BR.deal(), NS.buy.state
   if st and st.deal ~= d then st = nil end
   if not d then

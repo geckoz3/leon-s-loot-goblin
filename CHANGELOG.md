@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.1 (2026-12-19)
+- **Goblin worth is now Goblin's haul.** Same price, a name with more goblin in it: what an item really sells for,
+  from sales seen between full scans (or the asking price until 3 sales are seen). It sits beside **Snatch at**,
+  which keeps its name.
+  - The new name shows everywhere the old one did: tooltips, the Database and Sell columns and item cards, Browse,
+    Deals, Shopping lists, Settings (Floor and Deal line), the Guide, `/goblin` chat lines and the self-check.
+  - Nothing else changes: the price, your saved data and what Leon's Academy reads from Loot Goblin stay the same.
+  - Only `/reload` needed.
+
 ## 2.17.0 (2026-12-19)
 - **Favorites.** Keep the items you watch in one place.
   - **Favorite** sits over an item's listings on Browse and on the Database's item card: click it to make the item a

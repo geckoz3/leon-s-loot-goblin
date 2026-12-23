@@ -158,6 +158,16 @@ add("clearx", "The x that clears a search box", function()
   end
   return "pass", "Browse, Database and Charts; the game " .. (fires and "updates the page itself when the box is emptied" or "doesn't update on SetText, so the x does it")
 end)
+add("consumables", "Browse consumable groups", function()
+  need(NS.browse and NS.browse.tree, "Browse is unavailable")
+  for _, node in ipairs(NS.browse.tree) do
+    local f = node.filters[1]
+    if f and f.classID == 0 and not f.subClassID then
+      return "pass", #node.subs .. " consumable groups"
+    end
+  end
+  need(false, "No consumables category")
+end)
 add("browse", "Browse: categories, qualities, suffix names", function()
   need(NS.browse and NS.browse.buildTree, "no subcategories in this build")
   need(NS.ahOpen, "open the auction house, then run the self-check again")

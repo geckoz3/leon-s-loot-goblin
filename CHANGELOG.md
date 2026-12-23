@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.23.0 (2026-12-22)
+- Browse clears the old item name when you switch to a different main item category. Subcategories keep the name.
+- Consumables opens into groups when the game supplies multiple item types.
+
 ## 2.22.2 (2026-12-19)
 - **Crafting:** reagent names have more room (the source now says "low" for lowest), and the recipe's name shows
   under the item only when it's different.

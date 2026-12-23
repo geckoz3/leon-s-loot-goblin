@@ -609,6 +609,19 @@ local function cat(name, classID, subs)
   for _, x in ipairs(subs or {}) do table.insert(n.subs, {name = x[2], filters = {{classID = classID, subClassID = x[1]}}, subs = {}}) end
   return n
 end
+local function consumableSubs()
+  local lookup = C_Item and C_Item.GetItemSubClassInfo or GetItemSubClassInfo
+  local subs = {}
+  if type(lookup) == "function" then
+    for id = 0, 10 do
+      local ok, label = pcall(lookup, 0, id)
+      if ok and type(label) == "string" and label ~= "" then
+        table.insert(subs, {id, label})
+      end
+    end
+  end
+  return #subs > 1 and cat("", 0, subs).subs or {}
+end
 BR.STATIC = {
   cat("Weapons", 2, {{0, "One-Handed Axes"}, {1, "Two-Handed Axes"}, {2, "Bows"}, {3, "Guns"}, {4, "One-Handed Maces"},
     {5, "Two-Handed Maces"}, {6, "Polearms"}, {7, "One-Handed Swords"}, {8, "Two-Handed Swords"}, {10, "Staves"},
@@ -643,6 +656,12 @@ function BR.buildTree()
   end
   BR.fromGame = #tree > 0
   BR.tree = BR.fromGame and tree or BR.STATIC
+  for _, node in ipairs(BR.tree) do
+    local f = node.filters[1]
+    if #node.filters == 1 and f.classID == 0 and f.subClassID == nil and #node.subs == 0 then
+      node.subs = consumableSubs()
+    end
+  end
   BR.open = {}
 end
 BR.buildTree()
@@ -1175,6 +1194,8 @@ UI.addPage("browse", "Browse", function(pf, K)
       BR.results, BR.listings, BR.pick, BR.sel, BR.sels, BR.cur, BR.text = {}, {}, nil, nil, {}, nil, nil
       if NS.buy.state then NS.buy.reset() end
     end
+    -- A new category starts fresh. Keep the name when narrowing within a category.
+    if r.node and r.depth == 0 and BR.node ~= r.node and r.node ~= BR.FAV then e:SetText("") end
     BR.node = r.node
     if NS.ahOpen or r.node == BR.FAV then local ok, why = BR.search(e:GetText()); if not ok then NS.say(why) end else BR.refresh() end
   end)

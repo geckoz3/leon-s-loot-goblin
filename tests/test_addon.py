@@ -391,6 +391,20 @@ lua(L, "NS.browse.qualBtns[3].scripts.OnClick(NS.browse.qualBtns[3])", ns)
 L.execute("__shift = false")
 check("Browse: Shift-click a quality: only it", lua(L, "local f = __lastQuery.filters; return #f, f[1]", ns) == (1, 7))
 lua(L, "for _, q in ipairs(NS.browse.QUAL) do NS.browse.quals[q[1]] = true end", ns)
+lua(L, """GetItemSubClassInfo = function(c,i) if c == 0 then return ({[1]='Potion',[5]='Food'})[i] end end
+NS.browse.buildTree()
+function clickCategory(name)
+  for _, r in ipairs(NS.browse.visible()) do
+    if r.name == name then local b = NS.browse.catList.rows[1]; b.row = r; b.scripts.OnClick(b); return end
+  end
+  error(name)
+end
+NS.browse.box:SetText("Journeyman's Backpack")
+clickCategory("Consumables")""", ns)
+check("Browse clears the backpack search for Consumables", lua(L, "return __lastQuery.searchString, __lastQuery.itemClassFilters[1].classID", ns) == ("",0))
+lua(L, "NS.browse.box:SetText('Water'); clickCategory('Food')", ns)
+check("Browse keeps words and sparse subclass IDs within Consumables", lua(L, "return __lastQuery.searchString, __lastQuery.itemClassFilters[1].subClassID", ns) == ("Water",5))
+lua(L, "GetItemSubClassInfo = nil; NS.browse.buildTree(); NS.browse.node = nil", ns)
 vis = lua(L, "local out = {}; for _, r in ipairs(NS.browse.visible()) do table.insert(out, r.name) end; return table.concat(out, '|')", ns)
 check("Browse: categories start closed, with subcategories behind a +", vis.startswith("All|Favorites|Weapons|Armor|") and "Cloth" not in vis, vis)
 lua(L, "for _, r in ipairs(NS.browse.visible()) do if r.name == 'Trade goods' then NS.browse.catList.rows[1].row = r; NS.browse.catList.rows[1].scripts.OnClick(NS.browse.catList.rows[1]) end end", ns)

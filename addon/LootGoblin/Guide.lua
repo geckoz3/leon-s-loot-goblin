@@ -24,7 +24,7 @@ NS.GUIDE = {
   }},
   {"Browse", "Loot Goblin's own Buy tab.", {
     {"Search", "Type a name (or nothing, for everything), pick a category, press Search or Enter. More results loads the next page. The x at the right of the box clears the search and its results."},
-    {"Categories", "Each category with a + opens its subcategories (Armor > Cloth, Trade goods > Herbs...). The game's own list when it has one."},
+    {"Categories", "Each category with a + opens its subcategories (Armor > Cloth, Trade goods > Herbs...). Picking a different main category clears the previous name. Picking a subcategory keeps it. Consumables shows the groups the game provides."},
     {"Quality", "Click a quality to show or hide it; Shift-click one for only it. The search asks the game for just those."},
     {"Sort", "Click Item, iLvl, Lowest, Up or Value to sort the results by it; click again to turn it round. iLvl sorts highest first, with items that have no item level last."},
     {"Item level", "The iLvl column shows gear's item level (blank for reagents, trade goods and the rest). Type a min, a max or both beside the qualities to keep only gear of those levels; it filters the results on screen at once, with no new search. Empty boxes: no limit."},

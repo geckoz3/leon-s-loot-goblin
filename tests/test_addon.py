@@ -1312,6 +1312,30 @@ r = lk("local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id ==
 check("(2.24.0) self-check: the links pass", r[0] == "pass" and "Leon's Academy installed" in r[1], r)
 check("(2.24.0) no errors after links and the pop-up", nsk.lastError is None, nsk.lastError)
 
+# ---------------------------------------------------------------- (2.24.1) the Guide scrolls
+LG, nsg = boot()
+def lg(code): return lua(LG, code, nsg)
+lg("NS.ui.open('guide')")
+def topic(name): lg("for i, a in ipairs(NS.GUIDE) do if a[1] == '%s' then NS.ui.guideArea = i end end; NS.ui.guideDraw()" % name)
+topic("Browse")
+r = lg("""local a = NS.GUIDE[NS.ui.guideArea][3]; local n = 0
+for i, it in ipairs(a) do local r = NS.ui.guideRows[i]; if r and r[1]:IsShown() and r[1]:GetText() == it[1] and r[2]:GetText() == it[2] and not r[2]:GetHeight() then n = n + 1 end end
+return n == #a, #a > 8, NS.ui.guideScroll.max > 0""")
+check("(2.24.1) Guide: every Browse entry is drawn, none held to a fixed height, and the topic scrolls", r == (True, True, True), r)
+wheel = "local c = NS.ui.guideScroll.frame:GetParent(); for i = 1, %d do c.scripts.OnMouseWheel(c, %d) end; local s = NS.ui.guideScroll; return s.off, s.max, s.frame:GetVerticalScroll()"
+r = lg(wheel % (1, -1))
+check("(2.24.1) Guide: the wheel scrolls down", r[0] == 48 and r[2] == 48, r)
+lg("NS.ui.guideDraw()")
+check("(2.24.1) Guide: a redraw keeps your place", lg("return NS.ui.guideScroll.off") == 48)
+r = lg(wheel % (200, -1))
+check("(2.24.1) Guide: it stops at the end", r[0] == r[1] == r[2], r)
+topic("Getting started")
+r = lg("local n = 0; for _, r in ipairs(NS.ui.guideRows) do if r[1]:IsShown() then n = n + 1 end end; return NS.ui.guideScroll.off, n, #NS.GUIDE[1][3]")
+check("(2.24.1) Guide: a new topic starts at the top, with none of the last one's entries left", r[0] == 0 and r[1] == r[2], r)
+r = lg("local r = NS.selfCheck.run(); for _, c in ipairs(r.checks) do if c.id == 'guide' then return c.status, c.detail end end")
+check("(2.24.1) self-check: the Guide shows every entry", r[0] == "pass", r)
+check("(2.24.1) no errors on the Guide", nsg.lastError is None, nsg.lastError)
+
 # a client with no full scan: Quick scan still works, Full scan says why
 L2, ns2 = boot("nil")
 L2.execute("C_AuctionHouse.ReplicateItems = nil; __fire('AUCTION_HOUSE_SHOW')")

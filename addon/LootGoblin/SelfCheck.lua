@@ -111,6 +111,25 @@ add("links", "Comment, Report issue and the other addons' links", function()
   for _, m in ipairs(UI.MODS) do o[#o + 1] = m[3] .. (UI.hasAddon(m[2]) and " installed" or " not installed") end
   return "pass", "4 addresses; " .. table.concat(o, ", ")
 end)
+add("guide", "The Guide shows every entry", function()
+  local UI = NS.ui
+  need(UI and UI.guideScroll and UI.guideDraw, "no scrolling Guide in this build")
+  local was, n, scrolls, bad = UI.guideArea, 0, 0, nil
+  for i, area in ipairs(NS.GUIDE) do
+    UI.guideArea = i
+    UI.guideDraw()
+    for k, it in ipairs(area[3]) do
+      n = n + 1
+      local r = UI.guideRows[k]
+      if not (r and r[2]:GetText() == it[2]) then bad = bad or (area[1] .. ": " .. it[1] .. " isn't drawn") end
+    end
+    if UI.guideScroll.max > 0 then scrolls = scrolls + 1 end
+  end
+  UI.guideArea = was
+  UI.guideDraw()
+  if bad then return "fail", bad end
+  return "pass", string.format("%d entries, %d topics scroll", n, scrolls)
+end)
 add("look", "Theme and edges", function()
   need(NS.kit, "the window isn't built")
   local want = NS.cfg().edges == "square"

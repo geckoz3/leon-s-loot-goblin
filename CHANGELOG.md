@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.24.1 (2026-12-29)
+- **Fixed: the Guide cut off long topics.** It showed only a topic's first 8 entries and two lines of each, so most of
+  Browse was missing. A topic now scrolls with the mouse wheel, with a bar at its right edge, and every entry shows in
+  full (the page drew a fixed number of fixed-height rows in `UI.lua`).
+
 ## 2.24.0 (2026-12-29)
 - **Comment and Report issue** are two small buttons in the header, as in Leon's Academy. Each shows a web address to
   copy with Ctrl+C: Comment for the CurseForge page, Report issue for the GitHub page where bugs and ideas go.

@@ -638,12 +638,47 @@ UI.addPage("guide", "Guide", function(pf, K)
   UI.guideTitle = K.text(c, 16, C.line, K.BOLD); UI.guideTitle:SetPoint("TOPLEFT", 16, -14)
   UI.guideNote = K.text(c, 11, C.mute); UI.guideNote:SetPoint("TOPLEFT", 16, -36); UI.guideNote:SetWidth(RW - 32); UI.guideNote:SetWordWrap(true)
   UI.guideRows = {}
-  local rowH = 52
-  for n = 1, math.floor((H - 70) / rowH) do
-    local a = K.text(c, 13, C.text, K.BOLD); a:SetPoint("TOPLEFT", 16, -64 - (n - 1) * rowH); a:SetWidth(RW - 32)
-    local b = K.text(c, 12, C.mute); b:SetPoint("TOPLEFT", 16, -82 - (n - 1) * rowH); b:SetWidth(RW - 32)
-    b:SetWordWrap(true); b:SetJustifyV("TOP"); b:SetHeight(30)
-    UI.guideRows[n] = {a, b}
+  -- (2.24.1) the features scroll with the mouse wheel: each is as tall as its text, one under the other
+  local TW, VH = RW - 44, H - 74
+  local sf = CreateFrame("ScrollFrame", nil, c)
+  sf:SetPoint("TOPLEFT", 16, -62); sf:SetSize(TW, VH)
+  local ct = CreateFrame("Frame", nil, sf)
+  ct:SetSize(TW, VH)
+  sf:SetScrollChild(ct)
+  local track = K.tex(c, "ARTWORK", {1, 1, 1}, 0.08)
+  track:SetSize(4, VH); track:SetPoint("TOPRIGHT", -10, -62)
+  local thumb = K.tex(c, "OVERLAY", C.line)
+  UI.guideScroll = {off = 0, max = 0, frame = sf, thumb = thumb}
+  function UI.guideScrollTo(off)
+    local s = UI.guideScroll
+    s.off = math.max(0, math.min(s.max, off))
+    sf:SetVerticalScroll(s.off)
+    track:SetShown(s.max > 0); thumb:SetShown(s.max > 0)
+    if s.max > 0 then
+      local th = math.max(24, VH * VH / (VH + s.max))
+      thumb:SetSize(4, th)
+      thumb:ClearAllPoints()
+      thumb:SetPoint("TOPRIGHT", -10, -62 - (VH - th) * s.off / s.max)
+    end
+  end
+  c:EnableMouseWheel(true)
+  c:SetScript("OnMouseWheel", function(_, d) UI.guideScrollTo(UI.guideScroll.off - d * 48) end)
+  local function rowAt(n)
+    local r = UI.guideRows[n]
+    if r then return r end
+    local a = K.text(ct, 13, C.text, K.BOLD); a:SetWidth(TW)
+    if n == 1 then a:SetPoint("TOPLEFT", 0, 0) else a:SetPoint("TOPLEFT", UI.guideRows[n - 1][2], "BOTTOMLEFT", 0, -14) end
+    local b = K.text(ct, 12, C.mute); b:SetPoint("TOPLEFT", a, "BOTTOMLEFT", 0, -4); b:SetWidth(TW)
+    b:SetWordWrap(true); b:SetJustifyV("TOP")
+    r = {a, b}
+    UI.guideRows[n] = r
+    return r
+  end
+  -- a text's drawn height; a guess from its length where the game can't say
+  local function tall(t, size)
+    local h = NS.V(t.GetStringHeight, t)
+    if type(h) == "number" and h > 0 then return h end
+    return math.max(1, math.ceil(#(t:GetText() or "") * size * 0.55 / TW)) * (size + 3)
   end
   function UI.guideDraw()
     local areas = NS.GUIDE or {}
@@ -652,10 +687,20 @@ UI.addPage("guide", "Guide", function(pf, K)
     UI.guideList:SetData(areas)
     UI.guideTitle:SetText(area and area[1] or "")
     UI.guideNote:SetText(area and area[2] or "")
-    for n, r in ipairs(UI.guideRows) do
-      local it = area and area[3][n]
+    local list = area and area[3] or {}
+    local h = 0
+    for n = 1, math.max(#list, #UI.guideRows) do
+      local r, it = rowAt(n), list[n]
       r[1]:SetText(it and it[1] or ""); r[2]:SetText(it and it[2] or "")
+      r[1]:SetShown(it ~= nil); r[2]:SetShown(it ~= nil)
+      if it then h = h + tall(r[1], 13) + 4 + tall(r[2], 12) + (n > 1 and 14 or 0) end
     end
+    ct:SetHeight(math.max(VH, h + 4))
+    local s = UI.guideScroll
+    s.max = math.max(0, h + 4 - VH)
+    -- a new topic starts at the top; a redraw of the same one stays where you were
+    if s.area ~= area then s.area, s.off = area, 0 end
+    UI.guideScrollTo(s.off)
   end
   UI.guideDraw()
 end, function() if UI.guideDraw then UI.guideDraw() end end)

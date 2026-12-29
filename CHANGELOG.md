@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.24.0 (2026-12-29)
+- **Comment and Report issue** are two small buttons in the header, as in Leon's Academy. Each shows a web address to
+  copy with Ctrl+C: Comment for the CurseForge page, Report issue for the GitHub page where bugs and ideas go.
+- **A pop-up for Leon's other addons.** After your first scan, it shows a few seconds after login with Leon's Academy,
+  Leon's Beautiful UI and the two feedback buttons. An addon you already have says Installed.
+  - **Later** brings it back in a week; **Got it** closes it for good. It waits while you're in combat or at the
+    auction house, and `/goblin mods` opens it any time.
+
 ## 2.23.0 (2026-12-22)
 - Browse clears the old item name when you switch to a different main item category. Subcategories keep the name.
 - Consumables opens into groups when the game supplies multiple item types.

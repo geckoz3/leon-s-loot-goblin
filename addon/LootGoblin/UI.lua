@@ -17,6 +17,136 @@ function UI.addPage(key, name, build, refresh, after)
   table.insert(UI.order, at, key)
 end
 
+-- ---------------------------------------------------------------- (2.24.0) Comment, Report issue and the other addons
+-- The game can't open a web browser, so each link opens a small box with the address picked out, ready for Ctrl+C (as
+-- in Leon's Academy). CurseForge addresses are by project id (each TOC's X-Curse-Project-ID).
+UI.LINKS = {
+  comment = {"Comment on CurseForge", "Leave a comment, a rating or an idea on Loot Goblin's CurseForge page. Its Comments tab is at the top of the page.",
+    "https://www.curseforge.com/projects/1886106"},
+  issue = {"Report an issue on GitHub", "Found a bug, or want something added? Open a new issue on Loot Goblin's GitHub page. A screenshot helps.",
+    "https://github.com/geckoz3/leon-s-loot-goblin/issues"},
+  academy = {"Get Leon's Academy", "Leon's Academy's CurseForge page. You can also search for its name in the CurseForge app.",
+    "https://www.curseforge.com/projects/1866211"},
+  beautiful = {"Get Leon's Beautiful UI", "Leon's Beautiful UI's CurseForge page. You can also search for its name in the CurseForge app.",
+    "https://www.curseforge.com/projects/1886858"},
+}
+function UI.linkBox(kind)
+  local L = UI.LINKS[kind]
+  if not L then return end
+  local f = UI.link
+  if not f then
+    local K = NS.makeKit()
+    local C = K.C
+    f = CreateFrame("Frame", "LootGoblinLink", UIParent)
+    f:SetSize(440, 176); f:SetPoint("CENTER", 0, 120); f:SetFrameStrata("FULLSCREEN_DIALOG"); f:EnableMouse(true)
+    f:SetClampedToScreen(true); f:Hide()
+    K.dress(f, C.card, 1, C.edge, NS.skin.radius(12, 176))
+    if UISpecialFrames then table.insert(UISpecialFrames, "LootGoblinLink") end
+    f.title = K.text(f, 15, C.line, K.BOLD); f.title:SetPoint("TOPLEFT", 18, -16)
+    f.help = K.text(f, 11, C.mute); f.help:SetPoint("TOPLEFT", 18, -42); f.help:SetWidth(404); f.help:SetWordWrap(true)
+    f.edit = CreateFrame("EditBox", nil, f)
+    f.edit:SetSize(404, 26); f.edit:SetPoint("TOPLEFT", 18, -84)
+    f.edit:SetFont(K.FONT, 12, ""); f.edit:SetAutoFocus(false); f.edit:SetTextInsets(8, 8, 0, 0)
+    f.edit:SetTextColor(C.text[1], C.text[2], C.text[3])
+    K.dress(f.edit, C.card2, 1, C.line, 8)
+    -- the address can't be typed over: any change puts it back, picked out again
+    f.edit:SetScript("OnTextChanged", function(self)
+      if f.url and self:GetText() ~= f.url then self:SetText(f.url); self:HighlightText() end
+    end)
+    f.edit:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    f.edit:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+    f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    f.edit:SetScript("OnEnterPressed", function() f:Hide() end)
+    f.hint = K.text(f, 10, C.mute); f.hint:SetPoint("TOPLEFT", f.edit, "BOTTOMLEFT", 2, -8)
+    f.hint:SetText("Press Ctrl+C to copy it, then paste it into your web browser.")
+    f.done = K.button(f, "Done", 72, 22); f.done:SetPoint("BOTTOMRIGHT", -14, 12)
+    f.done:SetScript("OnClick", function() f:Hide() end)
+    f:SetScript("OnHide", function() f.edit:ClearFocus() end)
+    UI.link = f
+  end
+  f.kind, f.url = kind, L[3]
+  f.title:SetText(L[1]); f.help:SetText(L[2])
+  f:Show()
+  f.edit:SetText(f.url); f.edit:SetFocus(); f.edit:HighlightText()
+  return f
+end
+
+-- The pop-up: a few seconds after login, once you've scanned at least once, never in combat or at the auction house.
+-- cfg.modsNext: not before this time (a week after it last showed). cfg.modsDone: closed for good (Got it or the x).
+UI.MODS = {
+  {"academy", "Bulwark", "Leon's Academy", "Theorycrafting: stats, talents, gear goals and sims."},
+  {"beautiful", "BeautifulUI", "Leon's Beautiful UI", "A clean, modern look for the whole game interface."},
+}
+UI.MODS_WAIT = 7 * 86400
+-- is this addon folder installed (loaded or not)?
+function UI.hasAddon(folder)
+  if NS.V(NS.api("AddOns", "DoesAddOnExist") or DoesAddOnExist, folder) then return true end
+  return NS.V(NS.api("AddOns", "IsAddOnLoaded") or IsAddOnLoaded, folder) and true or false
+end
+function UI.modsBox()
+  local f = UI.mods
+  if not f then
+    local K = NS.makeKit()
+    local C = K.C
+    f = CreateFrame("Frame", "LootGoblinMods", UIParent)
+    f:SetSize(440, 246); f:SetPoint("TOP", 0, -120); f:SetFrameStrata("DIALOG"); f:EnableMouse(true)
+    f:SetClampedToScreen(true); f:Hide()
+    K.dress(f, C.card, 1, C.edge, NS.skin.radius(12, 246))
+    local t = K.text(f, 15, C.line, K.BOLD); t:SetPoint("TOPLEFT", 18, -16); t:SetText("Enjoying Leon's Loot Goblin?")
+    local n = K.text(f, 11, C.mute); n:SetPoint("TOPLEFT", 18, -40); n:SetWidth(404); n:SetWordWrap(true)
+    n:SetText("Try my other addons for WoW: Forever, and tell me what you think of this one. Your feedback decides what comes next.")
+    f.close = K.button(f, "x", 22, 22); f.close:SetPoint("TOPRIGHT", -12, -12)
+    f.rows = {}
+    for i, m in ipairs(UI.MODS) do
+      local y = -78 - (i - 1) * 42
+      local a = K.text(f, 13, C.text, K.BOLD); a:SetPoint("TOPLEFT", 18, y); a:SetText(m[3])
+      local b = K.text(f, 11, C.mute); b:SetPoint("TOPLEFT", 18, y - 17); b:SetWidth(300); b:SetText(m[4])
+      local g = K.button(f, "Get it", 88, 24, true); g:SetPoint("TOPRIGHT", -18, y - 2)
+      g:SetScript("OnClick", function() UI.linkBox(m[1]) end)
+      f.rows[i] = g
+    end
+    f.comment = K.button(f, "Comment", 88, 24); f.comment:SetPoint("TOPLEFT", 18, -168)
+    f.comment.tip = "Shows the address of Loot Goblin's CurseForge page, ready to copy."
+    f.comment:SetScript("OnClick", function() UI.linkBox("comment") end)
+    f.issue = K.button(f, "Report issue", 104, 24); f.issue:SetPoint("LEFT", f.comment, "RIGHT", 6, 0)
+    f.issue.tip = "Shows the address of Loot Goblin's GitHub issues page, ready to copy."
+    f.issue:SetScript("OnClick", function() UI.linkBox("issue") end)
+    local h = K.text(f, 10, C.mute); h:SetPoint("BOTTOMLEFT", 18, 18); h:SetText("/goblin mods shows this again.")
+    f.ok = K.button(f, "Got it", 72, 24); f.ok:SetPoint("BOTTOMRIGHT", -18, 12)
+    f.ok.tip = "Closes this for good."
+    f.later = K.button(f, "Later", 72, 24); f.later:SetPoint("RIGHT", f.ok, "LEFT", -6, 0)
+    f.later.tip = "Shows this again in a week."
+    local function done() NS.cfg().modsDone = true; f:Hide() end
+    f.ok:SetScript("OnClick", done)
+    f.close:SetScript("OnClick", done)
+    f.later:SetScript("OnClick", function() NS.cfg().modsDone = nil; NS.cfg().modsNext = NS.now() + UI.MODS_WAIT; f:Hide() end)
+    UI.mods = f
+  end
+  for i, m in ipairs(UI.MODS) do
+    local has = UI.hasAddon(m[2])
+    f.rows[i]:SetLabel(has and "Installed" or "Get it")
+    f.rows[i]:SetUsable(not has, "you already have it")
+  end
+  f:Show()
+  return f
+end
+-- show the pop-up if it's time; busy (combat, the auction house): try again in half a minute
+function UI.modsCheck()
+  local c = NS.cfg()
+  if c.modsDone or NS.now() < (c.modsNext or 0) then return end
+  local scanned = false
+  for _, r in pairs(NS.DB().realms) do if type(r) == "table" and (r.lastScan or 0) > 0 then scanned = true end end
+  if not scanned then return end
+  if NS.ahOpen or NS.V(InCombatLockdown) then NS.later(30, UI.modsCheck); return end
+  c.modsNext = NS.now() + UI.MODS_WAIT
+  UI.modsBox()
+end
+NS.on("LG_LOGIN", function() NS.later(10, UI.modsCheck) end)
+-- it never sits over the auction house: opening one puts it away until the next login
+NS.on("AUCTION_HOUSE_SHOW", function()
+  if UI.mods and UI.mods:IsShown() then UI.mods:Hide(); NS.cfg().modsNext = nil end
+end)
+
 -- ---------------------------------------------------------------- window
 function UI.place()
   local f = UI.frame
@@ -84,7 +214,17 @@ function UI.build()
   quick:SetPoint("RIGHT", full, "LEFT", -8, 0)
   -- (2.0.0) at the auction house: back to the game's own window, or take it over again
   local sw = K.button(head, "Game window", 120, 28)
-  sw:SetPoint("RIGHT", quick, "LEFT", -16, 0)
+  -- (2.24.0) Comment and Report issue sit between it and the scan buttons, so nothing moves when it hides
+  UI.issueBtn = K.button(head, "Report issue", 84, 20)
+  UI.issueBtn:SetPoint("RIGHT", quick, "LEFT", -16, 0)
+  UI.issueBtn.tip = "Shows the address of Loot Goblin's GitHub issues page, ready to copy. Report a bug or ask for a feature there."
+  UI.issueBtn:SetScript("OnClick", function() UI.linkBox("issue") end)
+  UI.commentBtn = K.button(head, "Comment", 66, 20)
+  UI.commentBtn:SetPoint("RIGHT", UI.issueBtn, "LEFT", -6, 0)
+  UI.commentBtn.tip = "Shows the address of Loot Goblin's CurseForge page, ready to copy. Comments, ratings and ideas go there."
+  UI.commentBtn:SetScript("OnClick", function() UI.linkBox("comment") end)
+  for _, b in ipairs({UI.issueBtn, UI.commentBtn}) do b.t:SetFont(K.FONT, 10, "") end
+  sw:SetPoint("RIGHT", UI.commentBtn, "LEFT", -16, 0)
   sw:SetScript("OnClick", function() UI.switchMode(UI.mode == "own" and "beside" or "own") end)
   sw:Hide()
   UI.switchBtn = sw

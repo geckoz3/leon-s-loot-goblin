@@ -92,6 +92,25 @@ add("window", "The window and every page", function()
   if #bad > 0 then return "fail", table.concat(bad, "; ") end
   return "pass", #NS.ui.order .. " pages open"
 end)
+add("links", "Comment, Report issue and the other addons' links", function()
+  local UI = NS.ui
+  need(UI and UI.linkBox and UI.commentBtn and UI.issueBtn, "no link buttons in this build")
+  local wasLink = UI.link and UI.link:IsShown()
+  local bad
+  for _, k in ipairs({"comment", "issue", "academy", "beautiful"}) do
+    local f = UI.linkBox(k)
+    local u = f and f.edit:GetText()
+    if u ~= UI.LINKS[k][3] or not tostring(u):find("^https://") then bad = k .. ": the box shows " .. tostring(u) end
+  end
+  if UI.link and not wasLink then UI.link:Hide() end
+  if bad then return "fail", bad end
+  local wasMods = UI.mods and UI.mods:IsShown()
+  local f = UI.modsBox()
+  if not wasMods then f:Hide() end
+  local o = {}
+  for _, m in ipairs(UI.MODS) do o[#o + 1] = m[3] .. (UI.hasAddon(m[2]) and " installed" or " not installed") end
+  return "pass", "4 addresses; " .. table.concat(o, ", ")
+end)
 add("look", "Theme and edges", function()
   need(NS.kit, "the window isn't built")
   local want = NS.cfg().edges == "square"

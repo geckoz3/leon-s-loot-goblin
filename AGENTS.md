@@ -72,7 +72,8 @@ there. If a shared skill isn't loaded, read `../.claude/skills/<name>/SKILL.md`.
 - **A chart's series has holes** (days without a scan are nil), so `#` can't give its length: pass the day count
   (`opt.labels` or `opt.n`) and loop to it.
 - Lua 5.1 limits: 200 locals and 60 upvalues per function. Keep state in tables (`UI.*`, `SL.*`), not new locals.
-- Never write to another addon's frames or saved data, and don't name other addons in the addon's own screens.
+- Never write to another addon's frames or saved data, and don't name other addons in the addon's own screens,
+  except Leon's own (Academy, Beautiful UI) in the pop-up (`UI.modsBox`), its links and its guide entry.
 - Prices are ours: the repo keeps no other tool's numbers or data, and the addon sends nothing anywhere.
 
 ## Shipping

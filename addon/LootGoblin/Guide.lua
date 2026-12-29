@@ -20,6 +20,8 @@ NS.GUIDE = {
     {"Full scan", "Every auction at once, about once every 15 minutes (the game's limit). Sets market prices and finds deals, then checks stackable goods' prices each with a quick scan."},
     {"Quick scan", "The lowest price of everything listed. Any time; fills in days a full scan hasn't."},
     {"Status line", "What the scanner is doing, the bar while it reads, and when the next full scan is allowed."},
+    {"Comment and Report issue", "In the header. Each shows a web address to copy with Ctrl+C: Comment for the CurseForge page, Report issue for the GitHub page where bugs and ideas go."},
+    {"Leon's other addons", "After your first scan, a pop-up at login offers Leon's Academy and Leon's Beautiful UI. Later brings it back in a week, Got it closes it for good. /goblin mods opens it any time."},
     {"Move it", "Drag the header. /goblin reset puts it back in the middle. Escape closes it."},
   }},
   {"Browse", "Loot Goblin's own Buy tab.", {
